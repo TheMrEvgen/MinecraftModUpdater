@@ -604,10 +604,49 @@ def scan_mods(mods_path: str, game_version: str, loader: str, cache_file: Option
 
         if content.has_dependencies:
             drop_satisfied_dependencies(mods_data)
+        if content is MODS:
+            mark_wrong_game(mods_data, game_version, loader)
         return mods_data
     finally:
         if cache:
             cache.close()
+
+
+def wrong_game_reason(info: Optional[Dict], game_version: str, loader: Optional[str]) -> Optional[str]:
+    """
+    Почему установленная версия мода не для этой сборки: сделана для другой версии Minecraft или другого
+    загрузчика (по сведениям Modrinth / CurseForge). None — подходит или сведений нет.
+    """
+    if not info:
+        return None
+    games = [g for g in info.get("game_versions") or [] if g]
+    if game_version and games and game_version not in games:
+        shown = ", ".join(games[-2:]) + ("…" if len(games) > 2 else "")
+        return tr("сделан для Minecraft {0} — версии для {1} пока нет", shown, game_version)
+    loaders = [str(l).lower() for l in info.get("loaders") or []]
+    known = {"fabric", "quilt", "forge", "neoforge"}
+    if loader and loaders and known & set(loaders) and loader not in loaders:
+        if loader == "quilt" and "fabric" in loaders:
+            return None  # Quilt запускает моды Fabric
+        if loader == "neoforge" and "forge" in loaders and game_version == "1.20.1":
+            return None  # NeoForge для 1.20.1 совместим с Forge
+        return tr("сделан для {0} — версии для {1} пока нет", ", ".join(sorted(known & set(loaders))), loader)
+    return None
+
+
+def mark_wrong_game(mods_data: List[Dict], game_version: str, loader: Optional[str]):
+    """
+    «Актуально» только у модов, чья установленная версия подходит сборке. Если стоит версия для другой игры
+    (например, для 1.21.11 в сборке 26.4), а подходящей ещё не вышло — статус «Не для этой версии» и пояснение.
+    """
+    from view_model import iter_all_entries
+    for entry in iter_all_entries(mods_data):
+        if not entry.get("filepath") or entry.get("status") != ModStatus.UP_TO_DATE:
+            continue
+        reason = wrong_game_reason(entry.get("installed_info"), game_version, loader)
+        if reason:
+            entry["status"] = ModStatus.WRONG_GAME
+            entry["wrong_game"] = reason
 
 
 def _curseforge_entries(locals_: List[Dict], game_version: str, loader: Optional[str], channel: UpdateChannel,

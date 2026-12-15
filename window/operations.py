@@ -65,6 +65,7 @@ class OperationsMixin:
         if self.content is MODS:
             self._scan_malware()
             self._check_loader_requirements()
+            self._find_unused_mods()
         if mods_data and self.settings.get("auto_check", True):
             self.start_scan(silent=True)
 
@@ -117,9 +118,35 @@ class OperationsMixin:
         elif not self._silent_scan:
             self.toasts.show(tr("Все моды актуальны."), "success")
         if problems:
-            self.toasts.show(tr('Найдены проблемы с зависимостями: {0}', problems), "warning", tr("Показать"),
+            self.toasts.show(tr('Найдены проблемы: {0}', problems), "warning", tr("Показать"),
                              lambda: self._set_category(CAT_PROBLEMS), timeout=8000)
         self._maybe_check_readiness()
+        if self.content is MODS:
+            self._find_unused_mods()  # Каталог дал категории — библиотеки видны точнее
+
+    def _find_unused_mods(self):
+        """Лишние библиотеки: ни один включённый мод сборки их не использует (по метаданным модов и каталогу)."""
+        import unused_mods
+        if self.is_import_mode or not self.mods_data:
+            return
+        data, profile = self.mods_data, self.current_profile_name
+        entries = list(iter_all_entries(data))
+
+        def done(found):
+            if data is not self.mods_data:
+                return  # Пока искали, открыли другую сборку или перечитали папку
+            marked = unused_mods.apply_marks(entries, found)
+            self._set_data(self.mods_data)
+            names = sorted(e.get("name") or "?" for e in marked)
+            shown = self.__dict__.setdefault("_unused_shown", set())
+            if names and (profile, tuple(names)) not in shown:
+                shown.add((profile, tuple(names)))
+                self.toasts.show(tr("Похоже, лишние библиотеки ({0}): {1} — ни один мод в сборке их не использует. "
+                                    "Если игра без них работает, их можно выключить.", len(names),
+                                    ", ".join(names[:5]) + ("…" if len(names) > 5 else "")), "info", tr("Показать"),
+                                 lambda: (self._reset_filters(), self.search.setText("is:unused")), timeout=15000)
+
+        self._run_task(unused_mods.unused_files, (entries,), done, lambda e: None, None)
 
     def _run_task(self, func, args, on_success: Callable, on_failure: Callable, busy_text: Optional[str]):
         """Разовая блокирующая операция в фоне. busy_text=None — не блокировать интерфейс (поиск в каталоге)."""

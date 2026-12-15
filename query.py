@@ -4,7 +4,7 @@
     sodium                      — обычный поиск по названию, описанию, файлу, меткам и заметкам
     tag:оптимизация             — метка (часть названия метки)
     side:client | server | both — сторона
-    is:fav | pinned | disabled | new | note | abandoned | lib — признак
+    is:fav | pinned | disabled | new | note | abandoned | lib | unused — признак
     status:update | problem | ok | notfound | install
     size>5mb   size<500kb       — размер файла
     age>1y     age<30d          — сколько прошло с последнего обновления мода автором
@@ -29,7 +29,7 @@ QUERY_HINTS = [
     ("tag:", tr("метка")), ("side:client", tr("только клиентские")), ("side:server", tr("нужные на сервере")),
     ("side:both", tr("клиент и сервер")), ("is:fav", tr("избранные")), ("is:pinned", tr("закреплённые")),
     ("is:disabled", tr("выключенные")), ("is:new", tr("новые обновления с прошлого раза")), ("is:note", tr("с заметкой")),
-    ("is:abandoned", tr("давно не обновлялись")), ("is:lib", tr("библиотеки")), ("status:update", tr("есть обновление")),
+    ("is:abandoned", tr("давно не обновлялись")), ("is:lib", tr("библиотеки")), ("is:unused", tr("лишние библиотеки")), ("status:update", tr("есть обновление")),
     ("status:problem", tr("с проблемами")), ("status:notfound", tr("нет в каталогах")), ("size>5mb", tr("больше 5 МБ")),
     ("age>1y", tr("не обновлялись больше года")), ("-tag:", tr("без метки")),
 ]
@@ -77,6 +77,7 @@ def _flag_check(flag: str) -> Optional[Callable]:
         "pinned": lambda e, _: bool(e.get("_pinned")), "disabled": lambda e, _: bool(e.get("disabled")),
         "new": lambda e, _: bool(e.get("_new")), "note": lambda e, _: bool(e.get("_note")),
         "abandoned": lambda e, _: is_abandoned(e), "lib": lambda e, _: "library" in (e.get("categories") or []),
+        "unused": lambda e, _: bool(e.get("_unused")) and not e.get("disabled"),
         "installed": lambda e, _: bool(e.get("filepath")),
     }
     return checks.get(flag)

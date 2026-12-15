@@ -16,6 +16,7 @@ class ModStatus(str, Enum):
     OPTIONAL = tr("Опционально")
     INCOMPATIBLE = tr("⛔ Несовместим")
     VERSION_CONFLICT = tr("⚠️ Конфликт версий")
+    WRONG_GAME = tr("Не для этой версии игры")  # Стоит версия для другой игры или загрузчика, подходящей ещё нет
     # Статусы процесса установки
     DOWNLOADING = tr("Скачивание...")
     FINISHING = tr("Завершение...")

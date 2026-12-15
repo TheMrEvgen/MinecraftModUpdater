@@ -21,7 +21,7 @@ CAT_NOT_FOUND = "not_found"
 CAT_INSTALL = "install"
 CAT_DISABLED = "disabled"
 
-PROBLEM_STATUSES = (ModStatus.REQUIRED, ModStatus.INCOMPATIBLE, ModStatus.VERSION_CONFLICT,
+PROBLEM_STATUSES = (ModStatus.REQUIRED, ModStatus.INCOMPATIBLE, ModStatus.VERSION_CONFLICT, ModStatus.WRONG_GAME,
                     ModStatus.DOWNLOAD_ERROR, ModStatus.HASH_ERROR, ModStatus.REPLACE_ERROR, ModStatus.CRITICAL_ERROR)
 
 # Короткие подписи статусов и цветовая роль (ключ токена темы)
@@ -35,6 +35,7 @@ STATUS_STYLE: Dict[ModStatus, tuple] = {
     ModStatus.OPTIONAL: (tr("Опционально"), "text_muted"),
     ModStatus.INCOMPATIBLE: (tr("Несовместим"), "danger"),
     ModStatus.VERSION_CONFLICT: (tr("Конфликт версий"), "danger"),
+    ModStatus.WRONG_GAME: (tr("Не для этой версии"), "warning"),
     ModStatus.DOWNLOADING: (tr("Скачивание"), "info"),
     ModStatus.FINISHING: (tr("Установка…"), "info"),
     ModStatus.UPDATED: (tr("Обновлено"), "success"),
@@ -233,6 +234,8 @@ def entry_issues(entry: Dict) -> List[str]:
         issues.append(tr('дубликат: {0}', ', '.join(entry['duplicates'])))
     if entry.get("disabled"):
         return issues  # Выключенный мод не загружается — его зависимости не важны
+    if entry.get("wrong_game"):
+        issues.append(entry["wrong_game"])
     for dep in entry.get("dependencies", []):
         status = status_of(dep)
         if status == ModStatus.REQUIRED and not dep.get("filepath"):
@@ -288,6 +291,9 @@ def _subtitle(entry: Dict) -> tuple[str, Optional[str]]:
     if entry.get("_issues"):
         text = ", ".join(entry["_issues"])
         return "⚠ " + text[:1].upper() + text[1:], "warning"
+    if entry.get("_unused") and not entry.get("disabled"):
+        text = entry["_unused"]
+        return "💡 " + text[:1].upper() + text[1:], "info"
     if entry.get("manual_url") and not entry.get("download_url") and entry.get("new_version"):
         return tr("Новая версия {0} — автор разрешает скачивать её только с сайта CurseForge", entry["new_version"]), "info"
     if status_of(entry) == ModStatus.REQUIRED and entry.get("_required_by"):

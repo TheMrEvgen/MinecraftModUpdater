@@ -388,6 +388,8 @@ class DetailsPanel(QFrame):
         self.description.setVisible(bool(entry.get("description")))
 
         issues = list(entry.get("_issues") or [])
+        if entry.get("_unused"):
+            issues.append(entry["_unused"] + " — " + tr("если игра без неё работает, её можно выключить"))
         if entry.get("_required_by"):
             prefix = tr("Нужен для") if status == ModStatus.REQUIRED else tr("Используется модами")
             issues.append(f"{prefix}: {', '.join(entry['_required_by'])}")
