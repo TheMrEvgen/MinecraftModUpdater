@@ -388,6 +388,8 @@ class DetailsPanel(QFrame):
         self.description.setVisible(bool(entry.get("description")))
 
         issues = list(entry.get("_issues") or [])
+        if status == ModStatus.WRONG_GAME:
+            issues.append(tr("Программа следит за этим модом и сообщит, когда выйдет версия для вашей игры."))
         if entry.get("_unused"):
             issues.append(entry["_unused"] + " — " + tr("если игра без неё работает, её можно выключить"))
         if entry.get("_required_by"):

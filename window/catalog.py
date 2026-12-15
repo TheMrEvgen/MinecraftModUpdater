@@ -144,6 +144,120 @@ class CatalogMixin:
 
     # ================================================================== Каталог: массовая установка и выбранная версия
 
+    def _build_modpack_server(self, name: Optional[str] = None):
+        """Сервер из готовой сборки каталога: официальный серверный пакет или собранный сам — в пустую папку."""
+        import downloads
+        import java_check
+        import modpack_install
+        import modpack_server
+        from PyQt6.QtWidgets import QFileDialog
+        profile = self.profiles.get(name or self.current_profile_name) or {}
+        title = name or self.current_profile_name
+        state = modpack_install.load_state(profile.get("mods_path") or "")
+        if not state:
+            self.toasts.show(tr("Сервер собирается из сборок, поставленных из каталога программы. Для остальных — "
+                                "«Ещё → Сборка для сервера (.zip)»."), "info")
+            return
+        folder = QFileDialog.getExistingDirectory(self, tr("Пустая папка для сервера «{0}»", title),
+                                                  os.path.expanduser("~"))
+        if not folder:
+            return
+        if not modpack_install.folder_is_empty(folder):
+            show_message(self, QMessageBox.Icon.Warning, tr("Сервер из сборки"),
+                         tr("Папка для сервера должна быть пустой: {0}", folder))
+            return
+        stop = []
+        job = self._start_download(tr("Сервер «{0}»", title), "modpack", lambda: stop.append(True))
+        memory = java_check.recommended_memory(len(state.get("files") or []), None)
+
+        def work():
+            plan = modpack_install.installed_plan(state, os.path.join(app_config.CONFIG_DIR, "modpacks"))
+            return modpack_server.build(plan, state.get("project_id") or "", folder, memory,
+                                        cancelled=lambda: bool(stop), job=job)
+
+        def done(result):
+            job.finish(downloads.FAILED if result.errors else downloads.DONE,
+                       tr("Не скачалось файлов: {0}", len(result.errors)) if result.errors else tr("Готов"))
+            if result.official:
+                text = tr("Сервер «{0}» готов — официальный серверный пакет автора сборки.", title)
+            else:
+                text = tr("Сервер «{0}» готов: модов {1}, убрано только клиентских {2}. Как запустить — в "
+                          "README_SERVER.txt.", title, result.mods, len(result.client_only))
+            for error in result.errors[:3]:
+                text += "\n" + error
+            self.toasts.show(text, "warning" if result.errors else "success", tr("Открыть папку"),
+                             lambda: self._open_path(folder), timeout=0)
+            self._notify_download(tr("Сервер готов"), title)
+
+        def failed(error):
+            job.finish(downloads.FAILED if not stop else downloads.CANCELLED, error if not stop else tr("Отменено"))
+            if not stop:
+                self.toasts.show(tr("Сервер «{0}» не собран: {1}", title, error), "error", timeout=0)
+
+        self._run_task(work, (), done, failed, None)
+
+    def _speed_up_pack(self):
+        """«Ускорить сборку»: моды оптимизации, которых нет в сборке, — с версией для её игры и загрузчика."""
+        import speedup
+        from view_model import iter_all_entries
+        if self._busy or self.is_import_mode:
+            return
+        if self.content is not MODS:
+            self._set_content(MODS)
+        if not self.game_version or not self.loader:
+            self.toasts.show(tr("Не удалось определить версию игры или загрузчик — укажите их в настройках сборки."),
+                             "warning")
+            return
+        entries = list(iter_all_entries(self.mods_data))
+
+        def found(items):
+            if not items:
+                self.toasts.show(tr("Все подходящие моды оптимизации уже стоят — ускорять нечего."), "success")
+                return
+            from PyQt6.QtWidgets import QCheckBox
+            from ui.dialogs import FramelessDialog
+            from ui.widgets import label
+            dialog = FramelessDialog(self, tr("Ускорить сборку"), 520)
+            dialog.body.addWidget(label(tr("Моды оптимизации для Minecraft {0} ({1}), которых в сборке ещё нет. Они не "
+                                           "меняют игру — только ускоряют её.", self.game_version, self.loader),
+                                        "Muted", wrap=True))
+            boxes = []
+            for item in items:
+                box = QCheckBox(item["title"])
+                box.setChecked(True)
+                dialog.body.addWidget(box)
+                why = label(item["why"], "Faint", wrap=True)  # Пояснение — строкой ниже, с переносом
+                why.setContentsMargins(28, 0, 0, 0)
+                dialog.body.addWidget(why)
+                boxes.append((box, item))
+            dialog.add_button(tr("Отмена"), False, dialog.reject)
+            dialog.add_button(tr("Установить"), True, dialog.accept)
+            dialog.finish_layout()
+            if not dialog.exec():
+                return
+            ids = [item["project_id"] for box, item in boxes if box.isChecked()]
+            if ids:
+                self._install_projects(ids, MODS)
+
+        self._run_task(speedup.candidates, (self.game_version, self.loader, entries), found,
+                       lambda e: self.toasts.show(tr("Не удалось подобрать моды оптимизации: {0}", e), "error"),
+                       tr("Подбираем моды оптимизации…"))
+
+    def _install_projects(self, ids: List[str], content):
+        """Ставит проекты Modrinth по id — с обязательными зависимостями, как массовая установка из каталога."""
+        installed = self._installed_ids().get(content.key, set())
+
+        def resolved(result):
+            entries, missing = result
+            if missing:
+                self.toasts.show(tr("Нет версии для вашей сборки: {0}", ", ".join(missing)), "warning")
+            if entries:
+                self._start_catalog_install(entries, content)
+
+        self._run_task(resolve_many_installs, (ids, self.game_version, self.loader, self._channel(), installed, content),
+                       resolved, lambda e: self.toasts.show(tr('Не удалось подготовить установку: {0}', e), "error"),
+                       tr("Готовим установку…"))
+
     def _install_many_from_catalog(self, hits: List[dict]):
         if self.catalog_page.content.key == "modpacks":
             self.toasts.show(tr("Сборки ставятся по одной — нажмите «Установить» у нужной."), "info")

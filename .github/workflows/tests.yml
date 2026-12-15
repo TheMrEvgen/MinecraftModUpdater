@@ -8,6 +8,12 @@ on:
 jobs:
   tests:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false  # Падение на одной версии Python не прерывает проверку на остальных
+      matrix:
+        # Выпуски собираются на 3.12; новые версии — чтобы заранее видеть, что программа работает и на них
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+    name: Тесты (Python ${{ matrix.python-version }})
     env:
       PYTHONIOENCODING: utf-8
       QT_QPA_PLATFORM: offscreen
@@ -15,7 +21,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
           cache: pip
       - run: pip install -r requirements-dev.txt
       - name: Юнит-тесты

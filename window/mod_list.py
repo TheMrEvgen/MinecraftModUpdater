@@ -43,6 +43,7 @@ class ModListMixin:
             entry["_pinned"] = bool(entry.get("filepath")) and pin_key(entry) in pinned
         self._apply_personal_flags(mods_data)
         self._apply_ignored_dependencies(mods_data)
+        self._refresh_unused_marks(mods_data)
         rows, self._count_items = build_rows(mods_data, self._view_mode())
         self.model.set_rows(rows)
         items = self.model.items()
@@ -58,6 +59,18 @@ class ModListMixin:
                 self._select_entry(match)
             else:
                 self._close_details()
+
+    def _refresh_unused_marks(self, mods_data: List[dict]):
+        """
+        Пометки «лишняя библиотека» сразу после выключения или включения модов. Метаданные модов к этому моменту
+        уже в кэше (их прочитала фоновая проверка), поэтому пересчёт мгновенный; без кэша — ждём фоновую.
+        """
+        import unused_mods
+        if self.content is not MODS or self.is_import_mode:
+            return
+        entries = list(iter_all_entries(mods_data))
+        if entries and unused_mods.all_cached(entries):
+            unused_mods.apply_marks(entries, unused_mods.unused_files(entries))
 
     def _apply_ignored_dependencies(self, mods_data: List[dict]):
         """Зависимости, которые пользователь отметил «не нужна»: убираем из списка, но храним рядом — их можно вернуть."""

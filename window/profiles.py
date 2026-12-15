@@ -486,11 +486,19 @@ class ProfilesMixin:
                                        lambda: self._update_modpack(name)))
             menu.addAction(make_action(menu, t, "shield", tr("Проверить и докачать сборку…"),
                                        lambda: self._repair_modpack(name)))
+            menu.addAction(make_action(menu, t, "package", tr("Сервер из этой сборки…"),
+                                       lambda: self._build_modpack_server(name)))
         menu.addSeparator()
         menu.addAction(make_action(menu, t, "copy", tr("Клонировать сборку…"), lambda: self._clone_profile(name)))
         menu.addAction(make_action(menu, t, "share", tr("Перенести в другой лаунчер…"),
                                    lambda: self._transfer_profile(name)))
         others = [n for n in self.profiles if n != name]
+        sources = [n for n in others if os.path.isfile(os.path.join(self.profiles[n].get("mods_path") or "",
+                                                                     "options.txt"))]
+        if sources:
+            options = menu.addMenu(icons.icon("settings", t["text_muted"], 16), tr("Взять настройки игры из…"))
+            for other in sources:
+                options.addAction(other, lambda o=other: self._copy_game_options(o, name))
         if others:
             compare = menu.addMenu(icons.icon("git_compare", t["text_muted"], 16), tr("Сравнить с…"))
             for other in others:
@@ -564,6 +572,44 @@ class ProfilesMixin:
         self._run_task(modpack_install.transfer, (game_dir, kind, launchers[kind], new_name, game_version, loader,
                                                   loader_version, keep), done, failed,
                        tr("Переносим сборку в {0}…", title))
+
+    def _copy_game_options(self, source: str, target: str):
+        """Управление, графика и звук (options.txt) из одной сборки в другую — по выбору разделов, с отменой."""
+        import game_options
+        from PyQt6.QtWidgets import QCheckBox
+        from ui.dialogs import FramelessDialog
+        from ui.widgets import label
+        source_dir = self.profiles[source].get("mods_path") or ""
+        target_dir = self.profiles[target].get("mods_path") or ""
+        counts = game_options.available(source_dir)
+        dialog = FramelessDialog(self, tr("Настройки игры"), 460)
+        dialog.body.addWidget(label(tr("Из «{0}» в «{1}». Остальные настройки «{1}» не изменятся.", source, target),
+                                    "Muted", wrap=True))
+        boxes = {}
+        for key, title in game_options.CATEGORY_TITLES.items():
+            box = QCheckBox(f"{title} — {counts.get(key, 0)}")
+            box.setChecked(key != game_options.OTHER and bool(counts.get(key)))
+            box.setEnabled(bool(counts.get(key)))
+            dialog.body.addWidget(box)
+            boxes[key] = box
+        dialog.add_button(tr("Отмена"), False, dialog.reject)
+        dialog.add_button(tr("Перенести"), True, dialog.accept)
+        dialog.finish_layout()
+        chosen = [key for key, box in boxes.items() if box.isChecked()] if dialog.exec() else []
+        if not chosen:
+            return
+        from updater import is_game_running
+        if is_game_running(os.path.join(target_dir, "mods")):
+            self.toasts.show(tr("Закройте игру сборки «{0}»: при выходе она перезапишет свои настройки.", target),
+                             "warning")
+            return
+        try:
+            changed, backup = game_options.transfer(source_dir, target_dir, chosen)
+        except (OSError, ValueError) as e:
+            show_message(self, QMessageBox.Icon.Warning, tr("Настройки игры"), str(e))
+            return
+        self.toasts.show(tr("Настройки перенесены в «{0}»: изменено {1}.", target, changed), "success",
+                         tr("Отменить"), lambda: game_options.undo(target_dir, backup), timeout=15000)
 
     def _delete_profile_files(self, name: str):
         """Удаляет сборку с диска (в Корзину) и из списка. Общие папки лаунчеров не удаляются."""

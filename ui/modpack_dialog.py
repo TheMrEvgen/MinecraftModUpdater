@@ -173,7 +173,9 @@ class ModpackInstallDialog(FramelessDialog):
         self.loader_text = "Fabric"
         self.own_folder.toggled.connect(lambda *_: self._refresh_where())
         self.loader_here.toggled.connect(lambda *_: self._refresh_where())
-        self.folder_edit.textEdited.connect(self._folder_chosen)
+        # Пересчитываем галочки, когда путь дописан (Enter или переход к другому полю), а не на каждой букве
+        self._chosen_path = default_folder
+        self.folder_edit.editingFinished.connect(lambda: self._folder_chosen(self.folder_edit.text()))
         self.where.buttonToggled.connect(lambda *_: self._refresh_where())
 
         self.progress = QProgressBar()
@@ -229,6 +231,9 @@ class ModpackInstallDialog(FramelessDialog):
         """Выбрали конкретную папку — ставим прямо в неё, а не в подпапку с названием сборки."""
         def norm(p):
             return os.path.normcase(os.path.normpath(p.strip() or "."))
+        if norm(path) == norm(self._chosen_path):
+            return  # Путь не менялся — галочки, поставленные руками, не трогаем
+        self._chosen_path = path
         self.own_folder.setChecked(norm(path) == norm(self.default_folder))
         # Папка лаунчера с versions (как .minecraft) — загрузчик туда же
         self.loader_here.setChecked(bool(path.strip()) and modpack_install.looks_like_launcher_dir(path.strip()))
@@ -356,6 +361,12 @@ class ModpackUpdateDialog(FramelessDialog):
         for widget in (self.changes_title, self.changes):
             widget.hide()
             self.body.addWidget(widget)
+        self.diff_title = label(tr("Что изменится в сборке"), "SectionTitle")
+        self.diff = QTextBrowser()
+        self.diff.setMinimumHeight(140)
+        for widget in (self.diff_title, self.diff):
+            widget.hide()
+            self.body.addWidget(widget)
         self.body.addStretch()
         self.cancel_btn = self.add_button(tr("Отмена"), False, self._cancel)
         self.update_btn = self.add_button(tr("Обновить"), True, self._apply)
@@ -386,8 +397,10 @@ class ModpackUpdateDialog(FramelessDialog):
         if (plan.game_version, plan.loader_version) != (self.state.get("game_version"), self.state.get("loader_version")):
             lines.append(tr("Minecraft {0} · {1} {2}", plan.game_version or "?",
                             LOADER_TITLES.get(plan.loader, plan.loader or "?"), plan.loader_version or ""))
-        lines.append(tr("Скачается файлов: {0} · уберётся старых: {1} · обновится настроек: {2}",
-                        len(update.download), len(update.remove), len(update.overrides)))
+        diff = modpack_install.describe_update(update)
+        lines.append(tr("Новых: {0} · обновится: {1} · уберётся: {2} · настроек обновится: {3}",
+                        len(diff["added"]), len(diff["updated"]), len(diff["removed"]), len(update.overrides)))
+        self._show_diff(diff)
         if update.user_mods:
             lines.append(tr("Ваши моды останутся ({0}): {1}", len(update.user_mods),
                             ", ".join(update.user_mods[:5]) + ("…" if len(update.user_mods) > 5 else "")))
@@ -399,6 +412,25 @@ class ModpackUpdateDialog(FramelessDialog):
         lines.append(tr("Всё заменённое уходит в бэкап — обновление можно отменить."))
         self.info.setText("\n".join(lines))
         self.update_btn.setEnabled(True)
+
+    def _show_diff(self, diff: Dict):
+        """Состав обновления списком: что добавится, что обновится (было → стало), что уберётся."""
+        def esc(text):
+            return str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        parts = []
+        if diff["added"]:
+            parts.append(f"<b>{esc(tr('Добавится ({0})', len(diff['added'])))}</b><br>"
+                         + "<br>".join("+ " + esc(n) for n in diff["added"]))
+        if diff["updated"]:
+            parts.append(f"<b>{esc(tr('Обновится ({0})', len(diff['updated'])))}</b><br>"
+                         + "<br>".join(f"↑ {esc(old)} → {esc(new)}" for old, new in diff["updated"]))
+        if diff["removed"]:
+            parts.append(f"<b>{esc(tr('Уберётся ({0})', len(diff['removed'])))}</b><br>"
+                         + "<br>".join("− " + esc(n) for n in diff["removed"]))
+        if parts:
+            self.diff.setHtml("<br><br>".join(parts))
+            self.diff_title.show()
+            self.diff.show()
 
     def _apply(self):
         self.accept()

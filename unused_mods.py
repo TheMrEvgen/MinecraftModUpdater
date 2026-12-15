@@ -219,6 +219,21 @@ def apply_marks(entries: Iterable[Dict], found: Dict[str, str]) -> List[Dict]:
     return marked
 
 
+def all_cached(entries: Iterable[Dict]) -> bool:
+    """Метаданные всех включённых jar уже прочитаны — пересчёт быстрый, его можно делать в окне сразу."""
+    for entry in entries:
+        path = entry.get("filepath")
+        if not path or entry.get("disabled") or not str(path).lower().endswith(".jar"):
+            continue
+        try:
+            stat = os.stat(path)
+        except OSError:
+            continue
+        if (os.path.normcase(path), stat.st_size, stat.st_mtime) not in _CACHE:
+            return False
+    return True
+
+
 def mark_unused(entries: Iterable[Dict]) -> List[Dict]:
     entries = list(entries)
     return apply_marks(entries, unused_files(entries))

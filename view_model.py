@@ -247,6 +247,28 @@ def entry_issues(entry: Dict) -> List[str]:
     return issues
 
 
+def track_waiting(waiting: Dict, mods_data: List[Dict], game_version: str) -> tuple:
+    """
+    Моды, которые ждут версию для этой игры (статус «Не для этой версии»). waiting — {project_id: {"name", "game"}}
+    из профиля. Возвращает (новый waiting, названия модов, для которых версия вышла): у них теперь есть обновление.
+    Моды, которые убрали из сборки, и ожидание для другой версии игры забываются.
+    """
+    entries = {e["project_id"]: e for e in iter_all_entries(mods_data) if e.get("project_id") and e.get("filepath")}
+    result, arrived = {}, []
+    for project_id, info in (waiting or {}).items():
+        entry = entries.get(project_id)
+        if not entry or info.get("game") != game_version:
+            continue
+        if status_of(entry) == ModStatus.UPDATE_AVAILABLE:
+            arrived.append(entry.get("name") or info.get("name") or project_id)
+        elif status_of(entry) == ModStatus.WRONG_GAME:
+            result[project_id] = info
+    for project_id, entry in entries.items():
+        if status_of(entry) == ModStatus.WRONG_GAME and project_id not in result:
+            result[project_id] = {"name": entry.get("name") or project_id, "game": game_version}
+    return result, sorted(arrived)
+
+
 def is_problem(entry: Dict) -> bool:
     return status_of(entry) in PROBLEM_STATUSES or bool(entry.get("_issues"))
 

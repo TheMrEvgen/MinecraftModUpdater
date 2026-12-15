@@ -105,6 +105,7 @@ class OperationsMixin:
             self.toasts.show(tr("Не удалось проверить обновления. Проверьте подключение к интернету."), "error")
             return
         fresh = self._mark_new_updates(mods_data)
+        arrived = self._track_waiting_mods(mods_data)
         self._set_data(mods_data)
         self.sessions[self._skey()] = mods_data
         counts = category_counts(self._count_items)
@@ -120,9 +121,26 @@ class OperationsMixin:
         if problems:
             self.toasts.show(tr('Найдены проблемы: {0}', problems), "warning", tr("Показать"),
                              lambda: self._set_category(CAT_PROBLEMS), timeout=8000)
+        if arrived:
+            names = ", ".join(arrived[:5]) + ("…" if len(arrived) > 5 else "")
+            text = tr("Вышли версии для Minecraft {0}: {1} — их можно обновить.", self.game_version, names)
+            self.toasts.show(text, "success", tr("Обновить все"), self.update_all, timeout=20000)
+            self._notify_download(tr("Вышли версии модов для вашей игры"), names)
         self._maybe_check_readiness()
         if self.content is MODS:
             self._find_unused_mods()  # Каталог дал категории — библиотеки видны точнее
+
+    def _track_waiting_mods(self, mods_data) -> list:
+        """Ожидание версий для этой игры: запоминаем моды «не для этой версии», сообщаем, когда версия вышла."""
+        from view_model import track_waiting
+        if self.content is not MODS or self.is_import_mode:
+            return []
+        profile = self._profile()
+        waiting, arrived = track_waiting(profile.get("waiting") or {}, mods_data, self.game_version)
+        if waiting != (profile.get("waiting") or {}):
+            profile["waiting"] = waiting
+            self.save_config()
+        return arrived
 
     def _find_unused_mods(self):
         """Лишние библиотеки: ни один включённый мод сборки их не использует (по метаданным модов и каталогу)."""

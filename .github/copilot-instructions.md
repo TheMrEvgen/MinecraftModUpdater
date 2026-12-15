@@ -24,6 +24,11 @@
 | `launcher_pack.py` | Версии игры и загрузчика в сборке Prism/MultiMC (`mmc-pack.json`): правка с копией, требования из meta.prismlauncher.org |
 | `all_packs.py`, `ui/all_packs_dialog.py` | Все сборки сразу: поиск мода, одинаковые файлы и их объединение жёсткими ссылками (только по команде) |
 | `modpack_install.py`, `ui/modpack_dialog.py` | Готовая сборка из каталога: чтение .mrpack/.zip CurseForge (с картами и датапаками), скачивание с проверкой хэшей, overrides; цели установки во всех лаунчерах (`available_launchers`, `make_target`, `prepare_target` → файлы → `register_target`) и перенос сборки в другой лаунчер (`transfer`) |
+| `modpack_targets.py`, `modpack_update.py`, `modpack_repair.py` | Части установки сборки: куда ставить (лаунчеры, Prism, перенос), обновление до новой версии, проверка и докачка. Имена доступны и как `modpack_install.X` (через `__getattr__`); подменять в тестах — на `modpack_install` |
+| `modpack_server.py` | Сервер из готовой сборки: официальный серверный пакет CurseForge или серверные файлы + загрузчик |
+| `manual_files.py` | Файлы «только с сайта» CurseForge: те же с Modrinth, похожие на выбор, подбор из «Загрузок» |
+| `unused_mods.py` | Лишние библиотеки по метаданным jar (depends/provides) и зависимостям каталога |
+| `game_options.py`, `speedup.py` | Перенос options.txt между сборками; подбор модов оптимизации |
 | `modrinth_app.py` | Профиль Modrinth App: строка в `app.db` (столбцы читаются из базы), только при закрытом приложении, с копией базы |
 | `background_check.py` | Проверка обновлений сборки без окна (общая для консоли и трея): `check_all`, `new_updates` |
 | `window/common.py` | Константы окна: страницы, статусы для «Обновить все», заголовки загрузчиков |

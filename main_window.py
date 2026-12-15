@@ -721,6 +721,9 @@ class ModUpdaterApp(ProfilesMixin, ModListMixin, OperationsMixin, TransferMixin,
             tools.addAction(make_action(tools, t, "download", tr("Проверить и докачать сборку…"),
                                         lambda: self._repair_modpack()))
         tools.addAction(make_action(tools, t, "shield", tr("Проверить моды на вирусы"), lambda: self._scan_malware(True)))
+        speed = make_action(menu, t, "flame", tr("Ускорить сборку…"), self._speed_up_pack)
+        speed.setEnabled(not self.is_import_mode and self.content is MODS)
+        menu.addAction(speed)
         menu.addAction(make_action(menu, t, "bar_chart", tr("Статистика сборки"), lambda: self._switch_page(PAGE_STATS)))
         menu.addAction(make_action(menu, t, "layers", tr("Моды во всех сборках…"), self._show_all_packs))
         menu.addSeparator()

@@ -23,11 +23,11 @@ from typing import List, Optional
 
 import config as app_config
 from background_check import collect_updates, resolve_versions
-from content import CONTENT_TYPES, content_by_key, pick_world
+from content import CONTENT_TYPES, MODS, content_by_key, pick_world
 from enums import ModStatus, UpdateChannel
 from i18n import tr
 
-EXIT_OK, EXIT_PARTIAL, EXIT_USAGE, EXIT_LOCKED = 0, 1, 2, 3
+EXIT_OK, EXIT_PARTIAL, EXIT_USAGE, EXIT_LOCKED, EXIT_PROBLEMS = 0, 1, 2, 3, 4
 CLI_FLAGS = ("--update-all", "--check", "--list-profiles", "--rollback", "--help", "-h")
 
 
@@ -75,6 +75,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help=tr("что обновлять: моды, шейдеры, ресурспаки или датапаки"))
     parser.add_argument("--world", help=tr("мир для датапаков (по умолчанию — последний сыгранный)"))
     parser.add_argument("--no-snapshot", action="store_true", help=tr("не сохранять снимок сборки перед обновлением"))
+    parser.add_argument("--fail-on-problems", action="store_true",
+                        help=tr("код выхода 4, если в сборке есть проблемы (для планировщика и CI)"))
     return parser
 
 
@@ -157,9 +159,10 @@ def run(argv: List[str]) -> int:
     for entry in updates:
         current = entry.get('current_version') or "—"
         _print(f"  • {entry['name']}: {current} -> {entry['new_version']} [{entry['status']}]")
+    problems = report_problems(mods_data, content)
 
     if args.check or not updates:
-        return EXIT_OK
+        return EXIT_PROBLEMS if problems and args.fail_on_problems else EXIT_OK
 
     if not args.force:
         locked = find_locked_files([e.get('filepath') for e in updates])
@@ -192,6 +195,28 @@ def run(argv: List[str]) -> int:
     if not transaction.is_empty:
         _print(tr("Отменить изменения: --rollback"))
     return EXIT_PARTIAL if failed else EXIT_OK
+
+
+def report_problems(mods_data: List[dict], content) -> int:
+    """
+    Печатает проблемы сборки — то же, что карточка «Проблемы» в окне: недостающие зависимости, несовместимые
+    моды, моды не для этой версии игры. И подсказку о лишних библиотеках. Возвращает число проблем.
+    """
+    from view_model import build_view_items, is_problem, status_style
+    items = [e for e in build_view_items(mods_data) if is_problem(e) and not e.get("disabled")]
+    if items:
+        _print(tr("Проблемы: {0}", len(items)))
+        for entry in items:
+            reasons = ", ".join(entry.get("_issues") or []) or status_style(entry)[0]
+            _print(f"  ! {entry.get('name')}: {reasons}")
+    if content is MODS:
+        import unused_mods
+        from view_model import iter_all_entries
+        unused = unused_mods.mark_unused(list(iter_all_entries(mods_data)))
+        if unused:
+            _print(tr("Похоже, лишние библиотеки (их не использует ни один мод): {0}",
+                      ", ".join(sorted(e.get("name") or "?" for e in unused))))
+    return len(items)
 
 
 def main(argv: Optional[List[str]] = None) -> int:

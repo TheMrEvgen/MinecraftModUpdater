@@ -149,9 +149,23 @@ def resolve_manual(plan, session=None) -> int:
 
 # --- Папка «Загрузки» ---
 
+_HASH_CACHE: Dict[tuple, bool] = {}  # (файл, размер, время, ожидаемая сумма) → совпала ли
+
+
 def _hash_ok(path: str, hashes: Dict[str, str]) -> bool:
+    """
+    Совпала ли контрольная сумма. Ответ запоминается для неизменного файла: окно ручных файлов проверяет «Загрузки»
+    каждые пару секунд, и чужой файл с тем же именем не должен пересчитываться каждый раз.
+    """
     from modpack_install import _check_hash
-    return _check_hash(path, hashes)
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return False
+    key = (os.path.normcase(path), stat.st_size, stat.st_mtime, tuple(sorted((hashes or {}).items())))
+    if key not in _HASH_CACHE:
+        _HASH_CACHE[key] = _check_hash(path, hashes)
+    return _HASH_CACHE[key]
 
 
 def match_downloads(items: List, folder: str, since: float = 0.0) -> Dict[str, str]:
