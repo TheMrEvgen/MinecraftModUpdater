@@ -157,6 +157,7 @@ open(f"{game}/mods/old-pack-mod.jar", "wb").write(b"old")          # Был в �
 config_file = sorted(saved["overrides"])[0]
 open(f"{game}/{config_file}", "a", encoding="utf-8").write(" # my change")  # Пользователь поменял настройку
 saved["version"], saved["files"] = "0.0-old", saved["files"] + ["mods/old-pack-mod.jar"]
+saved.pop("file_id", None)  # «Старая» сборка: выпуск узнаётся по id файла — его у старой версии другой
 json.dump(saved, open(modpack_install.state_path(game), "w", encoding="utf-8"))
 
 w.settings["auto_check"] = True

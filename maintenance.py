@@ -320,14 +320,23 @@ def delete_pack(deletion: Deletion):
 
 # --- Сравнение сборок ---
 
-def _compare_key(entry: Dict) -> str:
-    return entry.get("project_id") or enabled_name(os.path.basename(entry.get("filepath") or "")).lower()
-
-
 def compare_entries(left: Iterable[Dict], right: Iterable[Dict]) -> Dict[str, List]:
     """only_left / only_right — моды только в одной сборке; different — (мод слева, мод справа) с разными версиями."""
-    a = {_compare_key(e): e for e in left if e.get("filepath")}
-    b = {_compare_key(e): e for e in right if e.get("filepath")}
+    left = [e for e in left if e.get("filepath")]
+    right = [e for e in right if e.get("filepath")]
+
+    def file_key(e):
+        return enabled_name(os.path.basename(e["filepath"])).lower()
+
+    # Один и тот же мод бывает опознан только с одной стороны: сборку проверяли через интернет, а другую — лишь
+    # прочитали с диска (моды с CurseForge без проверки остаются без id). Такой мод сопоставляем по имени файла.
+    ids_by_file = {file_key(e): e["project_id"] for e in left + right if e.get("project_id")}
+
+    def key(e):
+        return e.get("project_id") or ids_by_file.get(file_key(e)) or file_key(e)
+
+    a = {key(e): e for e in left}
+    b = {key(e): e for e in right}
 
     def version(e):
         return e.get("current_version") or os.path.basename(e.get("filepath") or "")

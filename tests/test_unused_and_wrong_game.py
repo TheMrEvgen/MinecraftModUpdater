@@ -100,3 +100,19 @@ def test_unused_marks_and_neoforge(tmp_path):
     from query import parse_query
     query = parse_query("is:unused")
     assert [e["name"] for e in entries if query.matches(e, {})] == ["Kotlin", "Kotlin"]
+
+
+def test_compare_matches_mod_known_only_on_one_side():
+    """Мод с CurseForge опознан только в проверенной сборке — в непроверенной он тот же, а не «только слева»."""
+    from maintenance import compare_entries
+    left = [{"name": "Ping to Map", "project_id": "cf:1551915", "filepath": "/a/mods/ping-to-map-1.1.2.jar",
+             "current_version": "1.1.2"},
+            {"name": "Sodium", "project_id": "AANobbMI", "filepath": "/a/mods/sodium.jar", "current_version": "0.8"},
+            {"name": "Gone", "project_id": "GONE", "filepath": "/a/mods/gone.jar"}]
+    right = [{"name": "Ping to Map", "project_id": None, "filepath": "/b/mods/ping-to-map-1.1.2.jar",
+              "current_version": "1.1.2"},
+             {"name": "Sodium", "project_id": "AANobbMI", "filepath": "/b/mods/sodium.jar.disabled",
+              "current_version": "0.8"}]
+    diff = compare_entries(left, right)
+    assert [e["name"] for e in diff["only_left"]] == ["Gone"] and diff["only_right"] == []
+    assert sorted(e["name"] for e in diff["same"]) == ["Ping to Map", "Sodium"]
