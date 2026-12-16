@@ -1,0 +1,182 @@
+import { Button, LineEdit, ComboBox, ListView, VerticalBox, HorizontalBox, Palette, Spinner } from "std-widgets.slint";
+
+// kind: 0 — актуально, 1 — есть обновление, 2 — не для этой версии, 3 — не найден, 4 — дубликат
+export struct ModRow {
+    name: string,
+    version: string,
+    new-version: string,
+    status: string,
+    kind: int,
+    note: string,
+    disabled: bool,
+}
+
+component StatusChip inherits Rectangle {
+    in property <string> text;
+    in property <int> kind;
+    border-radius: 4px;
+    height: 22px;
+    width: 150px;
+    background: kind == 1 ? #2563eb : kind == 0 ? #15803d : kind == 2 ? #b45309 : kind == 4 ? #b91c1c : #6b7280;
+    Text {
+        text: root.text;
+        color: white;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Minecraft Mod Updater — alpha";
+    preferred-width: 1000px;
+    preferred-height: 700px;
+    min-width: 760px;
+    min-height: 420px;
+
+    in property <[string]> instances;
+    in-out property <int> instance-index: -1;
+    in-out property <string> path;
+    in-out property <string> game-version;
+    in-out property <int> loader-index: 0;
+    in-out property <int> channel-index: 0;
+    in property <[ModRow]> mods;
+    in property <string> status-text: "Выберите сборку или папку игры и нажмите «Проверить».";
+    in property <string> summary;
+    in property <bool> busy;
+    in property <int> updates-count;
+    in property <bool> can-rollback;
+
+    callback instance-chosen(int);
+    callback browse();
+    callback path-accepted(string);
+    callback check();
+    callback update-all();
+    callback rollback();
+
+    VerticalBox {
+        HorizontalBox {
+            padding: 0;
+            Text { text: "Сборка Prism:"; vertical-alignment: center; }
+            ComboBox {
+                horizontal-stretch: 1;
+                model: root.instances;
+                current-index <=> root.instance-index;
+                enabled: !root.busy;
+                selected => { root.instance-chosen(self.current-index); }
+            }
+        }
+        HorizontalBox {
+            padding: 0;
+            Text { text: "Папка:"; vertical-alignment: center; }
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> root.path;
+                placeholder-text: "Папка игры, экземпляра Prism или сама папка mods";
+                enabled: !root.busy;
+                accepted(text) => { root.path-accepted(text); }
+            }
+            Button { text: "Обзор…"; enabled: !root.busy; clicked => { root.browse(); } }
+        }
+        HorizontalBox {
+            padding: 0;
+            Text { text: "Игра:"; vertical-alignment: center; }
+            LineEdit { width: 110px; text <=> root.game-version; placeholder-text: "1.21.1"; enabled: !root.busy; }
+            Text { text: "Загрузчик:"; vertical-alignment: center; }
+            ComboBox {
+                width: 130px;
+                model: ["Fabric", "Quilt", "Forge", "NeoForge"];
+                current-index <=> root.loader-index;
+                enabled: !root.busy;
+            }
+            Text { text: "Канал:"; vertical-alignment: center; }
+            ComboBox {
+                width: 130px;
+                model: ["Релизы", "+ бета", "+ альфа"];
+                current-index <=> root.channel-index;
+                enabled: !root.busy;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: "Проверить";
+                primary: true;
+                enabled: !root.busy && root.path != "";
+                clicked => { root.check(); }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-width: 1px;
+            border-color: Palette.border;
+            border-radius: 4px;
+            clip: true;
+
+            ListView {
+                for row[i] in root.mods: Rectangle {
+                    height: 46px;
+                    background: Math.mod(i, 2) == 0 ? transparent : Palette.alternate-background;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 12px;
+                        StatusChip { y: (parent.height - self.height) / 2; text: row.status; kind: row.kind; }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: row.name + (row.disabled ? "  (выключен)" : "");
+                                font-weight: 600;
+                                overflow: elide;
+                                color: row.disabled ? Palette.foreground.transparentize(45%) : Palette.foreground;
+                            }
+                            Text {
+                                text: row.note;
+                                visible: row.note != "";
+                                font-size: 12px;
+                                overflow: elide;
+                                color: Palette.foreground.transparentize(35%);
+                            }
+                        }
+                        Text {
+                            width: 300px;
+                            vertical-alignment: center;
+                            horizontal-alignment: right;
+                            overflow: elide;
+                            text: row.new-version != "" ? row.version + "  →  " + row.new-version : row.version;
+                        }
+                    }
+                }
+            }
+
+            if root.mods.length == 0: Text {
+                text: root.busy ? "" : "Список пуст";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                color: Palette.foreground.transparentize(50%);
+            }
+        }
+
+        HorizontalBox {
+            padding: 0;
+            if root.busy: Spinner { width: 20px; height: 20px; indeterminate: true; }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text { text: root.status-text; overflow: elide; }
+                Text { text: root.summary; visible: root.summary != ""; font-size: 12px; color: Palette.foreground.transparentize(35%); }
+            }
+            Button {
+                text: "Откатить последнее";
+                enabled: !root.busy && root.can-rollback;
+                clicked => { root.rollback(); }
+            }
+            Button {
+                text: root.updates-count > 0 ? "Обновить всё (" + root.updates-count + ")" : "Обновить всё";
+                primary: true;
+                enabled: !root.busy && root.updates-count > 0;
+                clicked => { root.update-all(); }
+            }
+        }
+    }
+}

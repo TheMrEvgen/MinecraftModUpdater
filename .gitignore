@@ -22,3 +22,6 @@ file_version_info.txt
 
 # Ключи сервисов (создаётся build.py из секретов GitHub, локально — вручную)
 _build_secrets.py
+
+# Rust
+rust/target/

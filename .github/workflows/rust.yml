@@ -1,0 +1,38 @@
+name: Rust (alpha)
+
+on:
+  push:
+    branches: [alpha]
+    paths: ["rust/**", ".github/workflows/rust.yml"]
+  pull_request:
+    paths: ["rust/**", ".github/workflows/rust.yml"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    name: Тесты и сборка (Rust)
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Тесты
+        run: cargo test --all
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Сборка
+        run: cargo build --release
+      # Файлы для проверки без выпуска: Actions → запуск → Artifacts.
+      # Имена отличаются от ModUpdater.exe, поэтому автообновление Python-версии их не подхватит
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ModUpdater-alpha
+          path: |
+            rust/target/release/ModUpdater-alpha.exe
+            rust/target/release/mmu.exe

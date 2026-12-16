@@ -1,0 +1,25 @@
+//! Ядро Minecraft Mod Updater: всё, что не зависит от интерфейса.
+//!
+//! Соответствие модулям Python-версии (main):
+//! - [`jar`] — `scanner.read_mod_metadata`, `content.enabled_name`
+//! - [`hash`] — `mod_updater_logic.get_file_hash`, `verify_file_hashes`
+//! - [`modrinth`] — запросы к Modrinth из `mod_updater_logic`
+//! - [`scan`] — `scanner.scan_mods` (пока без зависимостей, CurseForge и GitHub)
+//! - [`transaction`] — `updater.UpdateTransaction` и откат; формат бэкапов тот же,
+//!   поэтому Python-версия видит и откатывает изменения, сделанные Rust-версией, и наоборот
+//! - [`install`] — `updater.install_mod`, `mod_updater_logic.download_file`
+//! - [`detect`] — `game_detection` (версия игры и загрузчик по папке)
+
+pub mod detect;
+pub mod hash;
+pub mod install;
+pub mod jar;
+pub mod model;
+pub mod modrinth;
+pub mod scan;
+pub mod transaction;
+
+pub use model::{Channel, Loader, ModEntry, Status};
+
+/// Версия программы (общая для ядра, консольной версии и окон).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

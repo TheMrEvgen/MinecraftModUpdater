@@ -1,0 +1,19 @@
+[package]
+name = "mmu-gui"
+description = "Minecraft Mod Updater — окно (Slint)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "ModUpdater-alpha"
+path = "src/main.rs"
+
+[dependencies]
+mmu-core.workspace = true
+anyhow.workspace = true
+slint = "1"
+rfd = "0.15"
+
+[build-dependencies]
+slint-build = "1"
