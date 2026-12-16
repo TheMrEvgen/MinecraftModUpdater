@@ -2885,6 +2885,7 @@ dependencies = [
  "image",
  "mmu-core",
  "rfd",
+ "serde_json",
  "slint",
  "slint-build",
  "ureq",

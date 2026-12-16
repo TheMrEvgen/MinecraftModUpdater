@@ -4,13 +4,15 @@ import { Icon, Btn, NavItem, Card, SectionTitle, Field, MenuRow } from "widgets.
 import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
-import { ModpackDialog, JobCard, JobItem } from "modpack_dialog.slint";
+import { ModpackDialog, PackTaskDialog, JobCard, JobItem } from "modpack_dialog.slint";
 
 export { Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem }
 
 export struct ProfileItem {
     name: string,
     subtitle: string,
+    // Готовая сборка из каталога: можно обновить и проверить
+    modpack: bool,
 }
 
 export struct HistoryItem {
@@ -22,6 +24,9 @@ export struct HistoryItem {
 export struct ToastData {
     text: string,
     tone: int,
+    // Подпись кнопки («Отменить», «Обновить»); пусто — без кнопки
+    action: string,
+    key: int,
 }
 
 export struct ProfileForm {
@@ -108,6 +113,9 @@ component Sidebar inherits Rectangle {
                             MenuItem { title: "Изменить…"; activated => { root.profile-menu(i, "edit"); } }
                             MenuItem { title: "Открыть папку"; activated => { root.profile-menu(i, "folder"); } }
                             MenuItem { title: "Играть"; activated => { root.profile-menu(i, "play"); } }
+                            MenuSeparator { }
+                            MenuItem { title: "Обновить сборку…"; enabled: p.modpack; activated => { root.profile-menu(i, "modpack-update"); } }
+                            MenuItem { title: "Проверить сборку…"; enabled: p.modpack; activated => { root.profile-menu(i, "modpack-check"); } }
                             MenuSeparator { }
                             MenuItem { title: "Удалить из списка"; activated => { root.profile-menu(i, "remove"); } }
                         }
@@ -621,6 +629,17 @@ export component AppWindow inherits Window {
     callback mp-browse();
     callback mp-install();
     callback mp-cancel();
+    callback toast-action(int);
+    in property <bool> pt-visible;
+    in property <string> pt-caption;
+    in property <string> pt-title;
+    in property <string> pt-info;
+    in property <string> pt-details;
+    in property <float> pt-progress: -1;
+    in property <bool> pt-busy;
+    in property <string> pt-action;
+    callback pt-act();
+    callback pt-cancel();
     callback job-cancel(int);
     callback job-retry(int);
     callback job-close(int);
@@ -790,6 +809,13 @@ export component AppWindow inherits Window {
                 spacing: 10px;
                 Rectangle { width: 4px; border-radius: 2px; background: Theme.tone(t.tone); }
                 toast-text := Text { text: t.text; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+                if t.action != "": Text {
+                    text: t.action;
+                    color: ta.has-hover ? Theme.accent-hover : Theme.accent;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    ta := TouchArea { mouse-cursor: pointer; clicked => { root.toast-action(t.key); } }
+                }
             }
         }
     }
@@ -805,6 +831,18 @@ export component AppWindow inherits Window {
         save(f) => { root.profile-save(f); }
         remove => { root.profile-remove(); }
         cancel => { root.profile-cancel(); }
+    }
+
+    if root.pt-visible: PackTaskDialog {
+        caption: root.pt-caption;
+        title: root.pt-title;
+        info: root.pt-info;
+        details: root.pt-details;
+        progress: root.pt-progress;
+        busy: root.pt-busy;
+        action: root.pt-action;
+        act => { root.pt-act(); }
+        cancel => { root.pt-cancel(); }
     }
 
     if root.mp-visible: ModpackDialog {

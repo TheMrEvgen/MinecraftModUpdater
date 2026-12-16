@@ -5,6 +5,7 @@
 mod app;
 mod catalog;
 mod icons;
+mod modpack_tools;
 mod modpacks;
 mod stats;
 

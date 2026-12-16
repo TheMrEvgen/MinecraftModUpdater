@@ -84,7 +84,13 @@ pub struct App {
     pub(crate) history: Vec<transaction::Stored>,
     pub(crate) catalog: crate::catalog::CatalogState,
     pub(crate) modpacks: crate::modpacks::ModpackState,
+    /// Кнопки уведомлений: ключ уведомления → что сделать по нажатию
+    pub(crate) toast_actions: HashMap<i32, ToastAction>,
+    pub(crate) toast_next: i32,
 }
+
+/// Что сделать по кнопке уведомления.
+pub(crate) type ToastAction = Box<dyn FnOnce(&mut App)>;
 
 pub(crate) fn ui_of(app: &App) -> AppWindow {
     app.ui.upgrade().expect("окно")
@@ -122,15 +128,40 @@ impl App {
 
     /// Уведомление в углу окна, само исчезает. tone: 1 — успех, 2 — предупреждение, 3 — ошибка.
     pub fn toast(&mut self, text: &str, tone: i32) {
+        self.push_toast(text, tone, "", if tone == 3 { 8 } else { 4 }, None);
+    }
+
+    /// Уведомление с кнопкой («Отменить», «Обновить»): висит дольше, по нажатию — `action`.
+    pub fn toast_with(&mut self, text: &str, tone: i32, label: &str, seconds: u64, action: impl FnOnce(&mut App) + 'static) {
+        self.push_toast(text, tone, label, seconds, Some(Box::new(action)));
+    }
+
+    fn push_toast(&mut self, text: &str, tone: i32, label: &str, seconds: u64, action: Option<ToastAction>) {
         self.log(text);
-        let toasts = self.toasts.clone();
-        toasts.push(ToastData { text: text.into(), tone });
-        let seconds = if tone == 3 { 8 } else { 4 };
+        self.toast_next += 1;
+        let key = self.toast_next;
+        if let Some(action) = action {
+            self.toast_actions.insert(key, action);
+        }
+        self.toasts.push(ToastData { text: text.into(), tone, action: label.into(), key });
         slint::Timer::single_shot(Duration::from_secs(seconds), move || {
-            if toasts.row_count() > 0 {
-                toasts.remove(0);
-            }
+            with_app(|app| app.drop_toast(key));
         });
+    }
+
+    fn drop_toast(&mut self, key: i32) {
+        if let Some(row) = self.toasts.iter().position(|t| t.key == key) {
+            self.toasts.remove(row);
+        }
+        self.toast_actions.remove(&key);
+    }
+
+    pub fn toast_clicked(&mut self, key: i32) {
+        let action = self.toast_actions.remove(&key);
+        self.drop_toast(key);
+        if let Some(action) = action {
+            action(self);
+        }
     }
 
     fn game_dir(&self) -> PathBuf {
@@ -171,6 +202,7 @@ impl App {
             .map(|(name, p)| ProfileItem {
                 name: name.as_str().into(),
                 subtitle: format!("{} · {} · {}", p.game_version, loader_title(p.loader()), p.source_title()).into(),
+                modpack: !p.mods_path.is_empty() && mmu_core::modpack::load_state(&p.game_dir()).is_some(),
             })
             .collect();
         let current = self.config.profiles.get_index_of(&self.config.current_profile).unwrap_or(0) as i32;
@@ -213,6 +245,9 @@ impl App {
         let auto = self.config.setting_bool("auto_check", true);
         if auto && !self.checked_at.contains(&key) && !self.entries.is_empty() {
             self.check();
+        }
+        if auto {
+            self.modpack_auto_check();
         }
     }
 
@@ -1019,6 +1054,8 @@ impl App {
             "folder" => ops::open(&profile.mods_path),
             "play" => self.play_profile(&profile),
             "remove" => self.profile_remove(Some(name)),
+            "modpack-update" => self.modpack_update_open(&name),
+            "modpack-check" => self.modpack_repair_open(&name),
             _ => {}
         }
     }
@@ -1235,6 +1272,8 @@ pub fn init(ui: &AppWindow) {
         history: Vec::new(),
         catalog: crate::catalog::CatalogState::new(),
         modpacks: crate::modpacks::ModpackState::new(),
+        toast_actions: HashMap::new(),
+        toast_next: 0,
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1242,6 +1281,7 @@ pub fn init(ui: &AppWindow) {
     ui.on_add_profile(|| { with_app(|a| a.open_profile_dialog(None)); });
     ui.on_page_chosen(|p| { with_app(|a| a.page_chosen(p)); });
     ui.on_profile_menu(|i, action| { with_app(|a| a.profile_menu(i as usize, &action)); });
+    ui.on_toast_action(|key| { with_app(|a| a.toast_clicked(key)); });
     ui.on_edit_profile(|| {
         with_app(|a| {
             let name = a.config.current_profile.clone();
@@ -1322,6 +1362,7 @@ pub fn init(ui: &AppWindow) {
     crate::catalog::connect(ui);
     crate::stats::connect(ui);
     crate::modpacks::connect(ui);
+    crate::modpack_tools::connect(ui);
     with_app(|a| {
         a.apply_theme();
         a.log(&format!("Minecraft Mod Updater {} (alpha) запущен", mmu_core::VERSION));

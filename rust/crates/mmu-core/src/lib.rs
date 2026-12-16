@@ -13,6 +13,7 @@
 //! - [`content`] — `content.py` (моды, шейдеры, ресурспаки, датапаки)
 //! - [`ops`] — выключение, удаление, иконки
 //! - [`view`] — `view_model.py` (группы, фильтры, метки, поиск, сортировка)
+//! - [`modpack`], [`modpack_maint`] — установка, проверка и обновление готовых сборок
 //! - [`stats`] — `stats.py`, `launch_history.stats` (страница «Статистика»)
 
 pub mod catalog;
@@ -25,6 +26,7 @@ pub mod jar;
 pub mod launch;
 pub mod model;
 pub mod modpack;
+pub mod modpack_maint;
 pub mod modrinth;
 pub mod ops;
 pub mod scan;

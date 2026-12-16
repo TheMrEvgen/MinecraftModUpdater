@@ -3,7 +3,7 @@
 //! распаковка настроек сборки (overrides) и запомненный состав сборки — тот же `ModUpdater_Backups/modpack.json`,
 //! что пишет Python-версия, поэтому обновлять и чинить сборку может любая из них.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -96,7 +96,7 @@ pub fn safe_name(name: &str) -> String {
 }
 
 /// Путь внутри папки игры без выходов наружу (`..`, абсолютные пути) — иначе None.
-fn safe_relative(path: &str) -> Option<PathBuf> {
+pub(crate) fn safe_relative(path: &str) -> Option<PathBuf> {
     let path = path.replace('\\', "/");
     if path.is_empty() || path.starts_with('/') {
         return None;
@@ -200,6 +200,42 @@ fn pick_release(all: &[(PackRelease, bool, Vec<String>)], game_version: Option<&
         }
     }
     newest(all.iter().collect())
+}
+
+/// Поставлен ли этот выпуск: точнее всего по id файла, у старых установок — по номеру версии
+/// (в названии файла целиком: 1.24.1 ≠ 1.24.10).
+pub fn same_version(state: &Value, release: &PackRelease) -> bool {
+    if let Some(id) = state["file_id"].as_str().filter(|s| !s.is_empty()) {
+        if !release.id.is_empty() {
+            return id == release.id;
+        }
+    }
+    let version = state["version"].as_str().unwrap_or("");
+    if version.is_empty() {
+        return false;
+    }
+    version == release.version || contains_version(&release.version, version) || contains_version(&release.filename, version)
+}
+
+fn contains_version(text: &str, version: &str) -> bool {
+    text.match_indices(version).any(|(i, _)| {
+        let before = text[..i].chars().next_back();
+        let after: Vec<char> = text[i + version.len()..].chars().take(2).collect();
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let bad_before = before.is_some_and(|c| word(c) || c == '.');
+        let bad_after = after.first().is_some_and(|&c| word(c)) || (after.first() == Some(&'.') && after.get(1).is_some_and(|c| c.is_ascii_digit()));
+        !bad_before && !bad_after
+    })
+}
+
+/// Выпуск, который поставлен (по запомненному id файла или версии).
+pub fn installed_release(agent: &ureq::Agent, state: &Value) -> Result<PackRelease> {
+    let project = state["project_id"].as_str().unwrap_or("");
+    releases(agent, project)?
+        .into_iter()
+        .map(|(r, _, _)| r)
+        .find(|r| same_version(state, r))
+        .context("поставленного выпуска сборки больше нет в каталоге")
 }
 
 /// Скачивает файл сборки в `folder` (повторно не качает, если он уже там).
@@ -347,6 +383,63 @@ pub fn prism_instance_cfg(name: &str) -> String {
     lines.join("\n") + "\n"
 }
 
+/// instance.cfg сборки Prism / MultiMC по папке игры (None — это не их сборка).
+pub fn prism_cfg_path(game_dir: &Path) -> Option<PathBuf> {
+    let folder = game_dir.parent()?;
+    (folder.join("mmc-pack.json").is_file() && folder.join("instance.cfg").is_file()).then(|| folder.join("instance.cfg"))
+}
+
+fn cfg_keys(text: &str) -> Vec<String> {
+    text.lines().filter(|l| l.contains('=') && !l.starts_with(';')).map(|l| l.split('=').next().unwrap_or("").trim().to_string()).collect()
+}
+
+/// Каких полей не хватает в instance.cfg (сборки, поставленные старыми версиями программы).
+pub fn missing_prism_cfg(game_dir: &Path) -> Vec<String> {
+    let Some(text) = prism_cfg_path(game_dir).and_then(|p| fs::read(p).ok()) else { return Vec::new() };
+    let have = cfg_keys(&String::from_utf8_lossy(&text));
+    PRISM_CFG_DEFAULTS
+        .iter()
+        .map(|(k, _)| *k)
+        .chain(["uuid"])
+        .filter(|k| !have.iter().any(|h| h == k))
+        .map(str::to_string)
+        .collect()
+}
+
+/// Дописывает в секцию [General] instance.cfg недостающие поля со значениями по умолчанию (заданные не меняются).
+/// Перед записью — копия `instance.cfg.modupdater.bak`. Возвращает, сколько полей добавлено.
+pub fn complete_prism_cfg(game_dir: &Path) -> Result<usize> {
+    let Some(path) = prism_cfg_path(game_dir) else { return Ok(0) };
+    let missing = missing_prism_cfg(game_dir);
+    if missing.is_empty() {
+        return Ok(0);
+    }
+    let text = String::from_utf8_lossy(&fs::read(&path)?).into_owned();
+    let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+    let added: Vec<String> = missing
+        .iter()
+        .map(|key| {
+            let value = if key == "uuid" { random_hex() } else { PRISM_CFG_DEFAULTS.iter().find(|(k, _)| k == key).map(|(_, v)| v.to_string()).unwrap_or_default() };
+            format!("{key}={value}")
+        })
+        .collect();
+    match lines.iter().position(|l| l.trim().eq_ignore_ascii_case("[general]")) {
+        None => lines.splice(0..0, std::iter::once("[General]".to_string()).chain(added.iter().cloned())).for_each(drop),
+        Some(general) => {
+            let mut end = (general + 1..lines.len()).find(|&i| lines[i].starts_with('[')).unwrap_or(lines.len());
+            while end > general + 1 && lines[end - 1].trim().is_empty() {
+                end -= 1;
+            }
+            lines.splice(end..end, added.iter().cloned()).for_each(drop);
+        }
+    }
+    fs::copy(&path, PathBuf::from(format!("{}.modupdater.bak", path.display())))?;
+    let tmp = PathBuf::from(format!("{}.tmp", path.display()));
+    fs::write(&tmp, lines.join("\n") + "\n")?;
+    fs::rename(&tmp, &path)?;
+    Ok(added.len())
+}
+
 pub fn loader_uid(loader: &str) -> Option<&'static str> {
     match loader {
         "fabric" => Some("net.fabricmc.fabric-loader"),
@@ -390,9 +483,8 @@ fn prism_component(agent: &ureq::Agent, uid: &str, version: &str, flags: &[(&str
     component
 }
 
-/// Новая сборка Prism / MultiMC: собирается во временной папке рядом с instances и появляется в них
-/// одним переименованием — иначе Prism увидит пустую папку и покажет сборку только после перезапуска.
-pub fn write_prism_instance(agent: &ureq::Agent, target: &mut Target, plan: &PackPlan) -> Result<()> {
+/// Компоненты mmc-pack.json под версию игры и загрузчик сборки (из справочника Prism).
+pub fn prism_components(agent: &ureq::Agent, plan: &PackPlan) -> Result<Vec<Value>> {
     let game = plan.game_version.clone().context("в сборке не указана версия Minecraft")?;
     let meta = prism_meta(agent, MINECRAFT_UID, &game).with_context(|| format!("нет Minecraft {game} в справочнике Prism"))?;
     let requires = meta.get("requires").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -415,7 +507,13 @@ pub fn write_prism_instance(agent: &ureq::Agent, target: &mut Target, plan: &Pac
         let version = if loader == "forge" { forge_version(&game, version) } else { version.to_string() };
         components.push(prism_component(agent, uid, &version, &[]));
     }
+    Ok(components)
+}
 
+/// Новая сборка Prism / MultiMC: собирается во временной папке рядом с instances и появляется в них
+/// одним переименованием — иначе Prism увидит пустую папку и покажет сборку только после перезапуска.
+pub fn write_prism_instance(agent: &ureq::Agent, target: &mut Target, plan: &PackPlan) -> Result<()> {
+    let components = prism_components(agent, plan)?;
     let instance = target.instance_dir.clone().context("нет папки экземпляра")?;
     let root = instance.parent().context("нет папки экземпляров")?.to_path_buf();
     fs::create_dir_all(&root)?;
@@ -584,10 +682,20 @@ pub fn download_files(
     progress: Progress,
     cancelled: &AtomicBool,
 ) -> Result<FileErrors> {
-    let jobs: Vec<&PackFile> = plan.files.iter().filter(|f| f.url.is_some() && paths.contains(&f.path)).collect();
+    let jobs: Vec<(&PackFile, PathBuf)> = plan
+        .files
+        .iter()
+        .filter(|f| f.url.is_some() && paths.contains(&f.path))
+        .filter_map(|f| safe_relative(&f.path).map(|r| (f, game_dir.join(r))))
+        .collect();
+    download_to(agent, &jobs, progress, cancelled)
+}
+
+/// Качает файлы в указанные места (сначала в `<место>.part`, затем переименование) по несколько сразу.
+pub(crate) fn download_to(agent: &ureq::Agent, jobs: &[(&PackFile, PathBuf)], progress: Progress, cancelled: &AtomicBool) -> Result<FileErrors> {
     let meter = Mutex::new(Meter {
         total_files: jobs.len(),
-        total_bytes: jobs.iter().map(|f| f.size).sum(),
+        total_bytes: jobs.iter().map(|(f, _)| f.size).sum(),
         files: 0,
         bytes: 0,
         current: String::new(),
@@ -595,20 +703,18 @@ pub fn download_files(
         reported: Instant::now(),
     });
     progress(0, jobs.len(), "Начинаем загрузку…");
-    let queue = Mutex::new(jobs.iter().copied().collect::<VecDeque<_>>());
+    let queue = Mutex::new(jobs.iter().collect::<VecDeque<_>>());
     let errors = Mutex::new(Vec::new());
     std::thread::scope(|s| {
         for _ in 0..PARALLEL {
             s.spawn(|| loop {
-                let Some(file) = queue.lock().unwrap().pop_front() else { break };
+                let Some((file, dest)) = queue.lock().unwrap().pop_front() else { break };
                 if cancelled.load(Ordering::Relaxed) {
                     break;
                 }
-                let Some(relative) = safe_relative(&file.path) else { continue };
-                let dest = game_dir.join(&relative);
                 let part = PathBuf::from(format!("{}.part", dest.display()));
                 let result = fetch(agent, file, &part, cancelled, &|n| add(&meter, progress, n, &file.name, false))
-                    .and_then(|()| fs::rename(&part, &dest).map_err(Into::into));
+                    .and_then(|()| fs::rename(&part, dest).map_err(Into::into));
                 match result {
                     Ok(()) => add(&meter, progress, 0, &file.name, true),
                     Err(e) if !cancelled.load(Ordering::Relaxed) => errors.lock().unwrap().push((file.path.clone(), format!("{e:#}"))),
@@ -677,22 +783,27 @@ pub fn state_path(game_dir: &Path) -> PathBuf {
     game_dir.join(STATE_DIR).join(STATE_FILE)
 }
 
-fn override_members(plan: &PackPlan) -> Vec<String> {
+/// Файлы overrides архива: путь в папке игры → запись архива (client-overrides важнее overrides).
+pub fn override_map(plan: &PackPlan) -> BTreeMap<String, String> {
     let Ok(mut zip) = File::open(&plan.archive).map_err(anyhow::Error::from).and_then(|f| Ok(zip::ZipArchive::new(f)?)) else {
-        return Vec::new();
+        return BTreeMap::new();
     };
     let names: Vec<String> = (0..zip.len()).filter_map(|i| zip.by_index(i).ok().filter(|m| !m.is_dir()).map(|m| m.name().to_string())).collect();
-    let mut out = Vec::new();
+    let mut out = BTreeMap::new();
     for prefix in &plan.overrides {
         for name in &names {
             if let Some(relative) = name.strip_prefix(prefix.as_str()) {
-                if safe_relative(relative).is_some() && !out.contains(&relative.to_string()) {
-                    out.push(relative.to_string());
+                if safe_relative(relative).is_some() {
+                    out.insert(relative.to_string(), name.clone());
                 }
             }
         }
     }
     out
+}
+
+fn override_members(plan: &PackPlan) -> Vec<String> {
+    override_map(plan).into_keys().collect()
 }
 
 pub fn save_state(plan: &PackPlan, project_id: &str, game_dir: &Path, title: &str) -> Result<()> {

@@ -19,7 +19,7 @@ use crate::{AppWindow, JobItem};
 
 const FOLDER_TEXT: &str = "Папка на диске (для своего лаунчера)";
 
-type Work = Box<dyn FnOnce() + Send>;
+pub(crate) type Work = Box<dyn FnOnce() + Send>;
 
 struct Dialog {
     project_id: String,
@@ -29,34 +29,38 @@ struct Dialog {
 }
 
 /// Что можно повторить: файлы, которые не скачались.
-struct Retry {
-    plan: PackPlan,
-    game_dir: PathBuf,
-    failed: Vec<String>,
+pub(crate) struct Retry {
+    pub(crate) plan: PackPlan,
+    pub(crate) game_dir: PathBuf,
+    pub(crate) failed: Vec<String>,
     /// Текст карточки после успешной докачки
-    ready: String,
+    pub(crate) ready: String,
 }
 
-struct Job {
-    id: i32,
-    title: String,
-    state: i32,
-    text: String,
-    progress: f32,
-    cancel: Arc<AtomicBool>,
-    profile: Option<String>,
-    retry: Option<Retry>,
+pub(crate) struct Job {
+    pub(crate) id: i32,
+    pub(crate) title: String,
+    pub(crate) state: i32,
+    pub(crate) text: String,
+    pub(crate) progress: f32,
+    pub(crate) cancel: Arc<AtomicBool>,
+    pub(crate) profile: Option<String>,
+    pub(crate) retry: Option<Retry>,
 }
 
 pub struct ModpackState {
     dialog: Option<Dialog>,
-    generation: u64,
+    pub(crate) generation: u64,
     /// (ключ лаунчера, папка экземпляров); последний пункт списка — «Папка на диске»
     targets: Vec<(String, PathBuf)>,
     jobs: Vec<Job>,
     next_id: i32,
     queue: Sender<Work>,
     rows: Rc<VecModel<JobItem>>,
+    /// Окно обновления или проверки поставленной сборки
+    pub(crate) task: Option<crate::modpack_tools::Task>,
+    /// Сборки, у которых уже искали новую версию в этом запуске
+    pub(crate) update_checked: HashSet<String>,
 }
 
 impl ModpackState {
@@ -75,6 +79,8 @@ impl ModpackState {
             next_id: 1,
             queue,
             rows: Rc::new(VecModel::default()),
+            task: None,
+            update_checked: HashSet::new(),
         }
     }
 }
@@ -84,7 +90,7 @@ fn default_folder() -> PathBuf {
     std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join("MinecraftModpacks")
 }
 
-fn loader_name(loader: Option<&str>) -> &'static str {
+pub(crate) fn loader_name(loader: Option<&str>) -> &'static str {
     match loader {
         Some("fabric") => "Fabric",
         Some("quilt") => "Quilt",
@@ -315,11 +321,36 @@ impl App {
         }));
     }
 
-    fn job(&mut self, id: i32) -> Option<&mut Job> {
+    /// Новая карточка в очереди сборок: (id, флаг отмены).
+    pub(crate) fn new_job(&mut self, title: String, profile: Option<String>) -> (i32, Arc<AtomicBool>) {
+        let id = self.modpacks.next_id;
+        self.modpacks.next_id += 1;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let waiting = self.modpacks.jobs.iter().any(|j| j.state <= 1);
+        self.modpacks.jobs.push(Job {
+            id,
+            title,
+            state: 0,
+            text: if waiting { "Ждёт очереди — сначала закончится предыдущая сборка".into() } else { "Готовим…".into() },
+            progress: -1.0,
+            cancel: cancel.clone(),
+            profile,
+            retry: None,
+        });
+        self.refresh_jobs();
+        (id, cancel)
+    }
+
+    /// Работа в общей очереди сборок (по одной: не делят скорость и не мешают друг другу).
+    pub(crate) fn queue_work(&self, work: Work) {
+        let _ = self.modpacks.queue.send(work);
+    }
+
+    pub(crate) fn job(&mut self, id: i32) -> Option<&mut Job> {
         self.modpacks.jobs.iter_mut().find(|j| j.id == id)
     }
 
-    fn job_progress(&mut self, id: i32, done: usize, total: usize, text: String) {
+    pub(crate) fn job_progress(&mut self, id: i32, done: usize, total: usize, text: String) {
         let Some(job) = self.job(id) else { return };
         job.state = 1;
         job.progress = if total > 0 { done as f32 / total as f32 } else { 0.0 };
@@ -475,7 +506,7 @@ impl App {
         self.refresh_jobs();
     }
 
-    fn refresh_jobs(&mut self) {
+    pub(crate) fn refresh_jobs(&mut self) {
         let rows: Vec<JobItem> = self
             .modpacks
             .jobs
