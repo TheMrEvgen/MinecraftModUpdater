@@ -1,6 +1,7 @@
 """Программа: установка, внешние ссылки, обновление самой программы, перезапуск.
 
 Примесь к главному окну (ModUpdaterApp): методы работают с его атрибутами."""
+import logging
 import os
 import sys
 import time
@@ -28,6 +29,7 @@ class AppMixin:
         except OSError as e:
             show_message(self, QMessageBox.Icon.Critical, tr("Не удалось перезапустить"), str(e))
             return
+        self._quitting = True  # Иначе при «Оставаться в трее» старая копия спряталась бы и продолжила работать
         QApplication.instance().closeAllWindows()
 
     # ================================================================== Обновление программы
@@ -111,6 +113,69 @@ class AppMixin:
             show_message(self, QMessageBox.Icon.Critical, tr("Не удалось обновить программу"), str(e))
             return
         self._restart_app()
+
+    # ================================================================== Переход на версию на Rust
+
+    def _check_rust_version(self):
+        """Есть ли выпуск Rust-версии, который можно предложить (бета — бета-пользователям, стабильная — всем)."""
+        import rust_migration
+        if getattr(self, "_first_run", False) or not self.settings.get("app_update_check", True) \
+                or not rust_migration.needs_check(self.settings):
+            return
+        self._run_task(rust_migration.check, (), self._on_rust_release, lambda error: None, None)
+
+    def _on_rust_release(self, release):
+        import rust_migration
+        self.settings["rust_offer_last_check"] = time.time()
+        self.save_config()
+        self._rust_release = release
+        if not rust_migration.should_offer(release, self.settings):
+            return
+        if self._busy or QApplication.activeModalWidget() is not None:
+            QTimer.singleShot(60000, lambda: self._on_rust_release(release))  # Не мешаем — предложим чуть позже
+            return
+        self._open_rust_migration()
+
+    def _open_rust_migration(self):
+        import rust_migration
+        import self_update
+        from ui.dialogs import RustMigrationDialog
+        release = getattr(self, "_rust_release", None)
+        if release is None:
+            return
+        exe = self_update.current_executable()
+        size = os.path.getsize(exe) if exe and os.path.exists(exe) else 0
+        dialog = RustMigrationDialog(self, self.tokens, release, app_config.APP_VERSION, size, self_update.supported(),
+                                     rust_migration.backup_dir())
+        accepted = dialog.exec()
+        if dialog.skipped:
+            self.settings["rust_offer_skip"] = release.version
+            self.toasts.show(tr("Хорошо, больше не предлагаем версию {0}.", release.version), "info")
+        elif accepted and dialog.downloaded_path:
+            self.save_config()
+            self._switch_to_rust(dialog.downloaded_path)
+            return
+        else:  # «Позже» или окно закрыли — напомним через несколько дней
+            self.settings["rust_offer_later"] = time.time()
+        self.save_config()
+
+    def _switch_to_rust(self, path: str):
+        """Ставит Rust-версию на место текущего .exe, запускает её и закрывает эту."""
+        import rust_migration
+        import self_update
+        if self._busy:
+            self.toasts.show(tr("Дождитесь окончания текущей операции и перейдите на новую версию снова."), "warning")
+            return
+        exe = self_update.current_executable()
+        try:
+            backup = rust_migration.migrate(path, exe, app_config.APP_VERSION)
+            rust_migration.launch(exe)
+        except OSError as e:
+            show_message(self, QMessageBox.Icon.Critical, tr("Не удалось перейти на новую версию"), str(e))
+            return
+        logging.info(tr("Переход на версию на Rust: копия прежней версии — {0}", backup))
+        self._quitting = True  # Не прятаться в трей — закрываемся по-настоящему
+        QApplication.instance().closeAllWindows()
 
     # ================================================================== Установка и внешние ссылки
 

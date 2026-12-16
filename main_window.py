@@ -166,6 +166,7 @@ class ModUpdaterApp(ProfilesMixin, ModListMixin, OperationsMixin, TransferMixin,
         QTimer.singleShot(600, self._maybe_onboarding)
         QTimer.singleShot(4000, self._offer_install)
         QTimer.singleShot(6000, self._check_app_update)
+        QTimer.singleShot(9000, self._check_rust_version)
         self._game_timer = QTimer(self, interval=2000)  # Наблюдение за игрой: запущена ли, не вылетела ли
         self._game_timer.timeout.connect(self._poll_game)
         self._game_timer.start()
