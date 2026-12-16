@@ -16,7 +16,7 @@ sha1 = "0.10"
 sha2 = "0.10"
 hex = "0.4"
 ureq = { version = "2", features = ["json"] }
-regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]

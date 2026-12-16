@@ -27,6 +27,8 @@ export struct ModRow {
     pinned: bool,
     checked: bool,
     can-update: bool,
+    has-file: bool,
+    manual: bool,
     selected: bool,
     has-page: bool,
 }
@@ -54,6 +56,11 @@ export struct DetailsData {
     favorite: bool,
     note: string,
     can-update: bool,
+    has-file: bool,
+    manual: bool,
+    manual-version: string,
+    source: string,
+    required-by: string,
 }
 
 component ModIcon inherits Rectangle {
@@ -105,15 +112,16 @@ component ModRowView inherits Rectangle {
 
     if !data.header: ContextMenuArea {
         Menu {
-            MenuItem { title: "Обновить"; enabled: data.can-update; activated => { root.update(); } }
+            MenuItem { title: data.has-file ? "Обновить" : "Установить"; enabled: data.can-update; activated => { root.update(); } }
+            MenuItem { title: "Скачать с сайта…"; enabled: data.manual; activated => { root.action("manual"); } }
             MenuItem { title: "Открыть страницу"; enabled: data.has-page; activated => { root.action("page"); } }
-            MenuItem { title: "Показать в папке"; activated => { root.action("folder"); } }
+            MenuItem { title: "Показать в папке"; enabled: data.has-file; activated => { root.action("folder"); } }
             MenuSeparator { }
             MenuItem { title: data.favorite ? "Убрать из избранного" : "В избранное"; activated => { root.action("favorite"); } }
-            MenuItem { title: data.pinned ? "Открепить версию" : "Закрепить версию"; activated => { root.action("pin"); } }
-            MenuItem { title: data.disabled ? "Включить" : "Выключить"; activated => { root.action("disable"); } }
+            MenuItem { title: data.pinned ? "Открепить версию" : "Закрепить версию"; enabled: data.has-file; activated => { root.action("pin"); } }
+            MenuItem { title: data.disabled ? "Включить" : "Выключить"; enabled: data.has-file; activated => { root.action("disable"); } }
             MenuSeparator { }
-            MenuItem { title: "Удалить"; activated => { root.action("delete"); } }
+            MenuItem { title: "Удалить"; enabled: data.has-file; activated => { root.action("delete"); } }
         }
 
         TouchArea {
@@ -258,15 +266,24 @@ component Details inherits Card {
                     Text { text: "Где нужен"; color: Theme.text-faint; font-size: 13px; }
                     Text { text: data.side; color: Theme.text; font-size: 13px; }
                 }
+                Row {
+                    Text { text: "Источник"; color: Theme.text-faint; font-size: 13px; }
+                    Text { text: data.source; color: Theme.text; font-size: 13px; }
+                }
+                if data.required-by != "": Row {
+                    Text { text: "Нужен для"; color: Theme.text-faint; font-size: 13px; }
+                    Text { text: data.required-by; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+                }
             }
 
-            HorizontalLayout {
+            if !data.has-file: Btn { has-icon: true; icon: @image-url("icons/external.svg"); text: "Открыть страницу"; enabled: data.has-page; clicked => { root.action("page"); } }
+            if data.has-file: HorizontalLayout {
                 spacing: 8px;
                 Btn { horizontal-stretch: 1; has-icon: true; icon-only: true; icon: @image-url("icons/external.svg"); enabled: data.has-page; clicked => { root.action("page"); } }
                 Btn { horizontal-stretch: 1; has-icon: true; icon-only: true; icon: @image-url("icons/folder.svg"); clicked => { root.action("folder"); } }
                 Btn { horizontal-stretch: 1; kind: 3; has-icon: true; icon: @image-url("icons/trash.svg"); text: "Удалить"; clicked => { root.action("delete"); } }
             }
-            HorizontalLayout {
+            if data.has-file: HorizontalLayout {
                 spacing: 8px;
                 Btn {
                     horizontal-stretch: 1;
@@ -283,7 +300,18 @@ component Details inherits Card {
                     clicked => { root.action("disable"); }
                 }
             }
-            if data.can-update: Btn { kind: 1; has-icon: true; icon: @image-url("icons/download.svg"); text: "Обновить до " + data.new-version; clicked => { root.action("update"); } }
+            if data.can-update: Btn {
+                kind: 1;
+                has-icon: true;
+                icon: @image-url("icons/download.svg");
+                text: (data.has-file ? "Обновить до " : "Установить ") + data.new-version;
+                clicked => { root.action("update"); }
+            }
+            if data.manual: Btn { has-icon: true; icon: @image-url("icons/external.svg"); text: "Скачать " + data.manual-version + " с сайта"; clicked => { root.action("manual"); } }
+            if data.manual: Text {
+                text: "Автор разрешает скачивать этот мод только с сайта CurseForge. Положите скачанный файл в папку модов, старый — удалите.";
+                color: Theme.text-muted; font-size: 12px; wrap: word-wrap;
+            }
             if data.tags != "": Text { text: data.tags; color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
 
             Text { text: "Заметка"; color: Theme.text; font-weight: 700; }
@@ -307,7 +335,7 @@ export component ModsPage inherits Rectangle {
     in property <string> files-info;
     in property <int> content-index;
     in property <[ModRow]> rows;
-    in property <[int]> counts: [0, 0, 0, 0, 0];
+    in property <[int]> counts: [0, 0, 0, 0, 0, 0];
     in property <int> category;
     in property <[string]> tags: ["Все метки"];
     in-out property <int> tag-index: 0;
@@ -467,6 +495,7 @@ export component ModsPage inherits Rectangle {
             alignment: start;
             FilterCard { count: root.counts[0]; title: "Все"; active: root.category == 0; clicked => { root.category-chosen(0); } }
             FilterCard { count: root.counts[1]; title: "Обновления"; count-color: Theme.accent; active: root.category == 1; clicked => { root.category-chosen(1); } }
+            if root.counts[5] > 0: FilterCard { count: root.counts[5]; title: "К установке"; count-color: Theme.info; active: root.category == 5; clicked => { root.category-chosen(5); } }
             FilterCard { count: root.counts[2]; title: "Проблемы"; count-color: root.counts[2] > 0 ? Theme.warning : Theme.text; active: root.category == 2; clicked => { root.category-chosen(2); } }
             FilterCard { count: root.counts[3]; title: "Нет в каталогах"; active: root.category == 3; clicked => { root.category-chosen(3); } }
             if root.counts[4] > 0: FilterCard { count: root.counts[4]; title: "Выключенные"; count-color: Theme.text-muted; active: root.category == 4; clicked => { root.category-chosen(4); } }

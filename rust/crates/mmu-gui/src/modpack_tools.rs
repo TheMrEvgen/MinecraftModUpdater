@@ -58,10 +58,6 @@ impl App {
             self.toast("Это не сборка из каталога — обновлять и проверять нечего.", 2);
             return None;
         };
-        if maint::is_curseforge(&state) {
-            self.toast("Сборки CurseForge Rust-версия пока не обслуживает — откройте сборку в Python-версии.", 2);
-            return None;
-        }
         self.modpacks.generation += 1;
         let generation = self.modpacks.generation;
         let cancel = std::sync::Arc::new(AtomicBool::new(false));
@@ -109,8 +105,11 @@ impl App {
             let client = Client::default();
             let result = (|| {
                 let Some(release) = maint::check_update(client.agent(), &state)? else { return Ok(None) };
-                let mut plan = modpack::load_mrpack(&modpack::download_pack(client.agent(), &release, &packs_folder(), &cancel)?)?;
+                let mut plan = modpack::load_plan(&modpack::download_pack(client.agent(), &release, &packs_folder(), &cancel)?)?;
                 plan.source = Some(release);
+                if !plan.manual().is_empty() {
+                    mmu_core::modpack_manual::resolve_manual(&client, &mut plan);
+                }
                 let update = maint::plan_update(&state, &plan, &game_dir)?;
                 Ok::<_, anyhow::Error>(Some((plan, update)))
             })();
@@ -201,6 +200,11 @@ impl App {
         }
         self.refresh_jobs();
         self.after_pack_change(&game_dir);
+        let manual: Vec<_> = mmu_core::modpack_manual::still_missing(&plan.files, &game_dir).into_iter().cloned().collect();
+        if !manual.is_empty() {
+            let (title, dir, subs) = (profile.clone(), game_dir.clone(), plan.substitutes.clone());
+            self.open_manual_files(&title, manual, dir, subs, |_, _| {});
+        }
         self.toast_with(&format!("Сборка «{profile}» обновлена до {}.", plan.version), 1, "Отменить", 20, move |app| {
             app.modpack_update_undo(id, profile, game_dir, backup, old);
         });
@@ -277,7 +281,10 @@ impl App {
         std::thread::spawn(move || {
             let client = Client::default();
             let result = (|| {
-                let plan = maint::installed_plan(client.agent(), &state, &packs_folder(), &cancel)?;
+                let mut plan = maint::installed_plan(client.agent(), &state, &packs_folder(), &cancel)?;
+                if !plan.manual().is_empty() {
+                    mmu_core::modpack_manual::resolve_manual(&client, &mut plan);
+                }
                 let progress = move |done: usize, total: usize, text: &str| {
                     let text = text.to_string();
                     post(move |app| app.task_progress(generation, done, total, text));
@@ -329,7 +336,7 @@ impl App {
         bullets(&mut details, "Испорчены", &repair.broken.iter().map(|f| f.path.clone()).collect::<Vec<_>>());
         bullets(&mut details, "Настройки сборки", &repair.overrides);
         bullets(&mut details, "Только с сайта автора — скачайте вручную", &repair.manual.iter().map(|f| f.path.clone()).collect::<Vec<_>>());
-        let fixable = !repair.download().is_empty() || !repair.overrides.is_empty() || !repair.prism_cfg.is_empty();
+        let fixable = !repair.download().is_empty() || !repair.overrides.is_empty() || !repair.prism_cfg.is_empty() || !repair.manual.is_empty();
         task.ready = Some(Ready::Repair(plan, repair));
         ui.set_pt_info(info.join(" ").into());
         ui.set_pt_details(details.trim_end().into());
@@ -361,6 +368,11 @@ impl App {
                 }
                 self.toast(&format!("Сборка «{profile}» исправлена."), 1);
                 self.after_pack_change(&game_dir);
+                let manual: Vec<_> = mmu_core::modpack_manual::still_missing(&plan.files, &game_dir).into_iter().cloned().collect();
+                if !manual.is_empty() {
+                    let subs = plan.substitutes.clone();
+                    self.open_manual_files(&profile, manual, game_dir, subs, |app, _| app.refresh_jobs());
+                }
             }
             Ok(errors) => {
                 for (path, error) in &errors {

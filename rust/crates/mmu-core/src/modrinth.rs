@@ -27,6 +27,9 @@ pub struct VersionFile {
     pub size: u64,
     #[serde(default)]
     pub hashes: HashMap<String, String>,
+    /// Файл CurseForge, который автор запретил скачивать программам (`url` пустой): страница для скачивания вручную
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub manual_url: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
@@ -87,6 +90,9 @@ pub struct Project {
     /// Когда автор последний раз что-то менял в проекте (ISO 8601)
     #[serde(default)]
     pub updated: String,
+    /// Страница проекта не на Modrinth (CurseForge)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub page_url: String,
 }
 
 /// Результат поиска в каталоге (GET /search).
@@ -120,6 +126,9 @@ pub struct SearchHit {
     pub project_type: String,
     #[serde(default)]
     pub versions: Vec<String>,
+    /// Страница проекта не на Modrinth (CurseForge)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub page_url: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]

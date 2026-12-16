@@ -91,9 +91,11 @@ pub enum Status {
     WrongGame,
     /// Лишняя копия мода, который уже есть в папке
     Duplicate,
-    /// Ни Modrinth, ни (пока) другие источники мод не знают
+    /// Ни Modrinth, ни CurseForge, ни GitHub мод не знают
     #[default]
     NotFound,
+    /// Обязательная зависимость, которой нет в папке (файла нет, есть что поставить)
+    Required,
 }
 
 impl Status {
@@ -105,6 +107,7 @@ impl Status {
             Status::WrongGame => "Не для этой версии",
             Status::Duplicate => "Дубликат",
             Status::NotFound => "Не найден",
+            Status::Required => "Не установлен",
         }
     }
 }
@@ -141,6 +144,23 @@ pub struct ModEntry {
     pub reason: Option<String>,
     /// Для [`Status::Duplicate`]: имя основного файла
     pub duplicate_of: Option<String>,
+    /// Тот же мод стоит из другого каталога («Modrinth»): `duplicate_of` — его файл
+    pub duplicate_source: Option<String>,
+    /// Лишние копии этого мода (имена файлов)
+    pub duplicates: Vec<String>,
+    /// Проблемы: «нужен X», «несовместим с Y», «конфликт версий Z»
+    pub issues: Vec<String>,
+    /// Каким модам нужен (названия)
+    pub required_by: Vec<String>,
+    /// Зависимости последней (или установленной) версии: (id проекта, тип) — для дерева
+    pub deps: Vec<(String, String)>,
+    /// id модов из метаданных jar
+    pub mod_ids: Vec<String>,
+    /// Ссылки из метаданных jar (исходники, сайт) — для связи с GitHub
+    #[serde(skip)]
+    pub jar_urls: Vec<String>,
+    /// Страница проекта не на Modrinth (CurseForge, GitHub)
+    pub web_url: Option<String>,
 }
 
 impl ModEntry {
@@ -155,9 +175,48 @@ impl ModEntry {
             .flatten()
     }
 
-    /// Можно ли обновить автоматически: есть новая версия, а мод не выключен (как в Python-версии).
+    /// Можно ли обновить автоматически: есть новая версия, которую разрешено скачивать, а мод не выключен.
     pub fn can_update(&self) -> bool {
-        self.status == Status::UpdateAvailable && !self.disabled && self.latest.is_some()
+        self.status == Status::UpdateAvailable && !self.disabled && self.download_url().is_some()
+    }
+
+    /// Недостающую зависимость можно поставить сразу.
+    pub fn can_install(&self) -> bool {
+        self.status == Status::Required && self.download_url().is_some()
+    }
+
+    /// Адрес новой версии (нет — автор CurseForge запретил скачивание программами или версии нет).
+    pub fn download_url(&self) -> Option<&str> {
+        self.latest.as_ref()?.primary_file().map(|f| f.url.as_str()).filter(|u| !u.is_empty())
+    }
+
+    /// Новая версия есть, но скачать её можно только вручную со страницы: адрес страницы.
+    pub fn manual_url(&self) -> Option<&str> {
+        let file = self.latest.as_ref()?.primary_file()?;
+        (file.url.is_empty() && !file.manual_url.is_empty()).then_some(file.manual_url.as_str())
+    }
+
+    /// Ключ строки списка: имя файла, а у недостающей зависимости — «dep:» и id проекта.
+    pub fn row_key(&self) -> String {
+        if self.has_file() {
+            self.file_name.clone()
+        } else {
+            format!("dep:{}", self.project_id.as_deref().unwrap_or(&self.name))
+        }
+    }
+
+    /// Файл есть в папке (у недостающей зависимости его нет).
+    pub fn has_file(&self) -> bool {
+        !self.path.as_os_str().is_empty()
+    }
+
+    /// Откуда мод: Modrinth, CurseForge или GitHub.
+    pub fn source(&self) -> &'static str {
+        match self.project_id.as_deref() {
+            Some(p) if p.starts_with("cf:") => "CurseForge",
+            Some(p) if p.starts_with("gh:") => "GitHub",
+            _ => "Modrinth",
+        }
     }
 
     /// Ключ для закрепления, заметок и избранного: проект Modrinth или имя файла (как `view_model.pin_key`).
@@ -165,8 +224,14 @@ impl ModEntry {
         self.project_id.clone().unwrap_or_else(|| crate::jar::enabled_name(&self.file_name).to_string())
     }
 
-    /// Страница мода на Modrinth.
+    /// Страница мода: на Modrinth, иначе на CurseForge или GitHub.
     pub fn page_url(&self, project_type: &str) -> Option<String> {
+        if let Some(url) = self.web_url.as_ref().filter(|u| !u.is_empty()) {
+            return Some(url.clone());
+        }
+        if self.source() != "Modrinth" {
+            return None;
+        }
         let id = self.slug.as_ref().or(self.project_id.as_ref())?;
         Some(format!("https://modrinth.com/{project_type}/{id}"))
     }

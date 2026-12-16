@@ -115,21 +115,29 @@ fn print_table(report: &scan::ScanReport) {
         if e.disabled {
             line += "  (выключен)";
         }
-        if let Some(reason) = &e.reason {
-            line += &format!("  — {reason}");
+        if e.source() != "Modrinth" && e.status != Status::NotFound {
+            line += &format!("  [{}]", e.source());
         }
-        if let Some(main) = &e.duplicate_of {
-            line += &format!("  — копия {main}");
+        let issues = mmu_core::view::entry_issues(e);
+        if !issues.is_empty() {
+            line += &format!("  — {}", issues.join(", "));
+        }
+        if e.status == Status::Required && !e.required_by.is_empty() {
+            line += &format!("  — нужен для: {}", e.required_by.join(", "));
+        }
+        if e.manual_url().is_some() {
+            line += "  — скачать можно только с сайта CurseForge";
         }
         println!("{line}");
     }
     println!(
-        "\nВсего: {} · обновлений: {} · не для этой версии: {} · не найдено: {} · дубликатов: {}",
-        report.entries.len(),
+        "\nВсего: {} · обновлений: {} · не для этой версии: {} · не найдено: {} · дубликатов: {} · не хватает: {}",
+        report.entries.iter().filter(|e| e.has_file()).count(),
         report.count(Status::UpdateAvailable),
         report.count(Status::WrongGame),
         report.count(Status::NotFound),
         report.count(Status::Duplicate),
+        report.count(Status::Required),
     );
 }
 

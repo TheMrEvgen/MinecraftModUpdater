@@ -34,6 +34,8 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
       - name: Сборка
+        env:
+          CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}  # Встраивается в .exe (option_env!); в git ключа нет
         run: cargo build --release
       # Файлы для проверки без выпуска: Actions → запуск → Artifacts.
       # Имена отличаются от ModUpdater.exe, поэтому автообновление Python-версии их не подхватит

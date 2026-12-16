@@ -5,8 +5,9 @@ use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use mmu_core::catalog;
+use mmu_core::catalog::{self, Sources};
 use mmu_core::content::Content;
+use mmu_core::curseforge;
 use mmu_core::modrinth::{Client, SearchHit, SearchQuery};
 use mmu_core::{ops, view};
 use slint::{Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
@@ -20,6 +21,8 @@ const TYPES: [&str; 5] = ["mod", "shader", "resourcepack", "datapack", "modpack"
 
 pub struct CatalogState {
     content: usize,
+    /// 0 — Modrinth, 1 — CurseForge
+    source: usize,
     query: String,
     sort: usize,
     category_keys: Vec<String>,
@@ -43,6 +46,7 @@ impl CatalogState {
     pub fn new() -> Self {
         Self {
             content: 0,
+            source: 0,
             query: String::new(),
             sort: 0,
             category_keys: Vec::new(),
@@ -64,6 +68,15 @@ impl CatalogState {
 
     fn content(&self) -> Option<Content> {
         Content::ALL.get(self.content).copied()
+    }
+
+    fn site(&self) -> &'static str {
+        if self.source == 1 { "CurseForge" } else { "Modrinth" }
+    }
+
+    /// Ключ кэша категорий: источник и тип проекта.
+    fn categories_key(&self) -> String {
+        format!("{}:{}", self.source, TYPES[self.content])
     }
 }
 
@@ -138,6 +151,8 @@ impl App {
     pub fn open_catalog(&mut self) {
         let ui = ui_of(self);
         ui.set_cat_hits(ModelRc::from(self.catalog.rows.clone()));
+        ui.set_cat_cf_available(curseforge::available());
+        ui.set_cat_source(self.catalog.source as i32);
         if !self.catalog.opened {
             self.catalog.opened = true;
             self.catalog_search(false);
@@ -150,10 +165,11 @@ impl App {
 
     fn update_catalog_subtitle(&self) {
         let profile = self.config.profile();
+        let site = self.catalog.site();
         let text = match self.catalog.content() {
-            None => "Готовые сборки с Modrinth: ставятся новой сборкой — со всеми модами, настройками и ресурспаками.".to_string(),
+            None => format!("Готовые сборки с {site}: ставятся новой сборкой — со всеми модами, настройками и ресурспаками."),
             Some(c) => format!(
-                "{} с Modrinth для Minecraft {}{} — ставятся в сборку «{}»",
+                "{} с {site} для Minecraft {}{} — ставятся в сборку «{}»",
                 c.title(),
                 profile.game_version,
                 if c == Content::Mods { format!(" · {}", crate::app::loader_title(profile.loader())) } else { String::new() },
@@ -164,9 +180,27 @@ impl App {
     }
 
     fn load_categories(&mut self) {
-        let project_type = TYPES[self.catalog.content].to_string();
-        if let Some(list) = self.catalog.categories_cache.get(&project_type).cloned() {
+        let key = self.catalog.categories_key();
+        if let Some(list) = self.catalog.categories_cache.get(&key).cloned() {
             self.show_categories(list);
+            return;
+        }
+        if self.catalog.source == 1 {
+            let project_type = TYPES[self.catalog.content];
+            std::thread::spawn(move || {
+                let list: Vec<(String, String)> = curseforge::Client::default()
+                    .categories(project_type)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|(id, name)| (id.to_string(), name))
+                    .collect();
+                post(move |app| {
+                    app.catalog.categories_cache.insert(key.clone(), list.clone());
+                    if app.catalog.categories_key() == key {
+                        app.show_categories(list);
+                    }
+                });
+            });
             return;
         }
         std::thread::spawn(move || {
@@ -180,9 +214,9 @@ impl App {
                         .collect();
                     list.sort_by(|a, b| a.1.cmp(&b.1));
                     list.dedup();
-                    app.catalog.categories_cache.insert(t.to_string(), list);
+                    app.catalog.categories_cache.insert(format!("0:{t}"), list);
                 }
-                if let Some(list) = app.catalog.categories_cache.get(TYPES[app.catalog.content]).cloned() {
+                if let Some(list) = app.catalog.categories_cache.get(&app.catalog.categories_key()).cloned() {
                     app.show_categories(list);
                 }
             });
@@ -210,6 +244,7 @@ impl App {
         let category = self.catalog.category.clone();
         let only_version = self.catalog.only_version;
         let offset = if more { self.catalog.hits.len() as u64 } else { 0 };
+        let source = self.catalog.source;
         let ui = ui_of(self);
         ui.set_cat_searching(true);
         ui.set_cat_error(SharedString::new());
@@ -234,7 +269,7 @@ impl App {
                 offset,
                 limit: PAGE,
             };
-            let result = Client::default().search(&q);
+            let result = if source == 1 { curseforge::Client::default().search(&q) } else { Client::default().search(&q) };
             post(move |app| app.search_done(generation, more, result));
         });
     }
@@ -391,7 +426,8 @@ impl App {
         let id = id.to_string();
         std::thread::spawn(move || {
             let client = Client::default();
-            let Ok(project) = client.project(&id) else { return };
+            let project = if curseforge::is_curseforge(&id) { curseforge::Client::default().project(&id) } else { client.project(&id) };
+            let Ok(project) = project else { return };
             let body = plain_text(project["body"].as_str().unwrap_or(""));
             let license = project["license"]["name"].as_str().or(project["license"]["id"].as_str()).unwrap_or("").to_string();
             let urls: Vec<String> = project["gallery"]
@@ -461,7 +497,7 @@ impl App {
         let id = id.to_string();
         let title = self.catalog.hits.iter().find(|h| h.project_id == id).map(|h| h.title.clone()).unwrap_or_else(|| id.clone());
         std::thread::spawn(move || {
-            let client = Client::default();
+            let client = Sources::default();
             let plan = catalog::resolve(&client, &id, &profile.game_version, profile.loader(), profile.channel(), content, &installed);
             let names = plan.as_ref().map(|p| catalog::titles(&client, p)).unwrap_or_default();
             post(move |app| app.catalog_plan_ready(id, title, dir, plan, names));
@@ -492,6 +528,27 @@ impl App {
                 return;
             }
         };
+        // Автор CurseForge запретил скачивание программами: файл — только со страницы в браузере
+        let manual: Vec<(String, String)> = plan
+            .items
+            .iter()
+            .zip(&names)
+            .filter_map(|((_, v), n)| v.primary_file().filter(|f| f.url.is_empty()).map(|f| (n.clone(), f.manual_url.clone())))
+            .collect();
+        if !manual.is_empty() {
+            self.catalog.installing.remove(&id);
+            self.refresh_hits();
+            let titles: Vec<&str> = manual.iter().map(|(n, _)| n.as_str()).collect();
+            let urls: Vec<String> = manual.iter().map(|(_, u)| u.clone()).filter(|u| !u.is_empty()).collect();
+            self.toast_with(
+                &format!("Автор разрешает скачивать только с сайта CurseForge: {}. Скачайте файл и положите в папку сборки.", titles.join(", ")),
+                2,
+                "Открыть страницу",
+                20,
+                move |_| urls.iter().for_each(|u| ops::open(u)),
+            );
+            return;
+        }
         if plan.items.len() == 1 {
             self.catalog_run_install(id, dir, plan, names);
             return;
@@ -545,6 +602,21 @@ impl App {
         });
     }
 
+    pub fn catalog_set_source(&mut self, index: usize) {
+        if self.catalog.source == index || (index == 1 && !curseforge::available()) {
+            return;
+        }
+        self.catalog.source = index.min(1);
+        self.catalog.category = None;
+        self.catalog.selected = None;
+        let ui = ui_of(self);
+        ui.set_cat_source(self.catalog.source as i32);
+        ui.set_cat_panel_visible(false);
+        self.update_catalog_subtitle();
+        self.load_categories();
+        self.catalog_search(false);
+    }
+
     pub fn catalog_set_content(&mut self, index: usize) {
         if self.catalog.content == index {
             return;
@@ -587,6 +659,7 @@ impl App {
 
 pub fn connect(ui: &AppWindow) {
     ui.on_cat_content_chosen(|i| { with_app(|a| a.catalog_set_content(i as usize)); });
+    ui.on_cat_source_chosen(|i| { with_app(|a| a.catalog_set_source(i as usize)); });
     ui.on_cat_query_changed(|t| { with_app(|a| a.catalog_query(&t)); });
     ui.on_cat_sort_chosen(|i| {
         with_app(|a| {
@@ -611,7 +684,7 @@ pub fn connect(ui: &AppWindow) {
     ui.on_cat_more(|| { with_app(|a| a.catalog_search(true)); });
     ui.on_cat_from_file(|| {
         with_app(|a| {
-            let file = rfd::FileDialog::new().set_title("Файл сборки").add_filter("Сборка Modrinth", &["mrpack"]).pick_file();
+            let file = rfd::FileDialog::new().set_title("Файл сборки").add_filter("Сборка Modrinth или CurseForge", &["mrpack", "zip"]).pick_file();
             if let Some(path) = file {
                 a.open_modpack_file(&path);
             }
@@ -626,8 +699,13 @@ pub fn connect(ui: &AppWindow) {
     });
     ui.on_cat_open_page(|id| {
         with_app(|a| {
-            let slug = a.catalog.hits.iter().find(|h| h.project_id == id.as_str()).map(|h| h.slug.clone()).unwrap_or_else(|| id.to_string());
-            ops::open(&format!("https://modrinth.com/{}/{slug}", TYPES[a.catalog.content]));
+            let Some(hit) = a.catalog.hits.iter().find(|h| h.project_id == id.as_str()) else { return };
+            if !hit.page_url.is_empty() {
+                ops::open(&hit.page_url);
+            } else {
+                let slug = if hit.slug.is_empty() { hit.project_id.clone() } else { hit.slug.clone() };
+                ops::open(&format!("https://modrinth.com/{}/{slug}", TYPES[a.catalog.content]));
+            }
         });
     });
 }

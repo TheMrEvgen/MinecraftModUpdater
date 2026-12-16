@@ -5,6 +5,7 @@
 mod app;
 mod catalog;
 mod icons;
+mod manual;
 mod modpack_tools;
 mod modpacks;
 mod stats;
@@ -54,11 +55,7 @@ fn main() -> Result<(), slint::PlatformError> {
     slint::Timer::single_shot(std::time::Duration::from_millis(50), move || match launch {
         Launch::Folder(path) => app::open_path(&path),
         Launch::Uninstall => app::notice("Удаление программы пока не перенесено в новую версию — удалите папку программы вручную"),
-        Launch::Modpack(path) if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mrpack")) => app::open_modpack_file(&path),
-        Launch::Modpack(path) => app::notice(&format!(
-            "Сборки CurseForge (.zip) переносятся следующим этапом — пока откройте {} в Python-версии",
-            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-        )),
+        Launch::Modpack(path) => app::open_modpack_file(&path),
         Launch::Link(_) => app::notice("Ссылки modupdater:// пока не поддерживаются в новой версии"),
         Launch::Nothing => {}
     });

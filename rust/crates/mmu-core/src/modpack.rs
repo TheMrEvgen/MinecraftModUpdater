@@ -37,7 +37,20 @@ pub struct PackFile {
     pub hashes: HashMap<String, String>,
     pub size: u64,
     pub name: String,
+    /// Страница файла, если скачать можно только с сайта (CurseForge)
+    pub manual_url: String,
+    /// Карта (мир CurseForge): скачанный .zip распаковывается в saves, сам архив удаляется
+    pub world: bool,
+    /// Датапак: лежит в datapacks/ папки игры и копируется во все миры сборки
+    pub datapack: bool,
 }
+
+/// Класс CurseForge «Worlds» — карты, которые автор сборки положил в неё
+pub const CLASS_WORLDS: u64 = 17;
+/// Класс CurseForge «Data Packs»
+pub const CLASS_DATAPACKS: u64 = 6945;
+/// Датапаки сборки: общая папка в папке игры, оттуда — копии в каждый мир
+pub const DATAPACKS_DIR: &str = "datapacks";
 
 /// Выпуск сборки в каталоге: файл для скачивания.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -63,6 +76,10 @@ pub struct PackPlan {
     pub overrides: Vec<String>,
     pub kind: String,
     pub source: Option<PackRelease>,
+    /// Похожие файлы на Modrinth для «только с сайта» (выбирает пользователь): путь в сборке → замена
+    pub substitutes: BTreeMap<String, crate::modpack_manual::Substitute>,
+    /// Сколько файлов «только с сайта» нашлось на Modrinth теми же самыми
+    pub from_modrinth: usize,
 }
 
 impl PackPlan {
@@ -70,9 +87,13 @@ impl PackPlan {
         self.files.iter().filter(|f| f.url.is_none()).collect()
     }
 
-    /// Сколько места займёт сборка: файлы и распакованные overrides.
+    pub fn datapacks(&self) -> Vec<&PackFile> {
+        self.files.iter().filter(|f| f.datapack).collect()
+    }
+
+    /// Сколько места займёт сборка: файлы, распакованные overrides и карты (архив карты — примерно вдвое).
     pub fn size(&self) -> u64 {
-        let files: u64 = self.files.iter().map(|f| f.size).sum();
+        let files: u64 = self.files.iter().map(|f| if f.world { f.size * 2 } else { f.size }).sum();
         let overrides = File::open(&self.archive)
             .ok()
             .and_then(|f| zip::ZipArchive::new(f).ok())
@@ -138,6 +159,7 @@ pub fn load_mrpack(archive: &Path) -> Result<PackPlan> {
             url: Some(url.to_string()),
             hashes,
             size: item["fileSize"].as_u64().unwrap_or(0),
+            ..Default::default()
         });
     }
     Ok(PackPlan {
@@ -150,8 +172,193 @@ pub fn load_mrpack(archive: &Path) -> Result<PackPlan> {
         archive: archive.to_path_buf(),
         overrides: vec!["overrides/".into(), "client-overrides/".into()],
         kind: "mrpack".into(),
-        source: None,
+        ..Default::default()
     })
+}
+
+/// Чтение файла сборки: .mrpack (Modrinth) или .zip с manifest.json (CurseForge).
+pub fn load_plan(archive: &Path) -> Result<PackPlan> {
+    let is_mrpack = archive.extension().is_some_and(|e| e.eq_ignore_ascii_case("mrpack"));
+    if is_mrpack {
+        return load_mrpack(archive);
+    }
+    load_curseforge(archive, &crate::curseforge::Client::default())
+}
+
+/// manifest.json сборки CurseForge.
+pub fn read_curseforge_manifest(archive: &Path) -> Result<Value> {
+    let file = File::open(archive).with_context(|| format!("не открывается {}", archive.display()))?;
+    let mut zip = zip::ZipArchive::new(file).context("это не сборка: файл не архив")?;
+    let mut bytes = Vec::new();
+    zip.by_name("manifest.json").context("это не сборка CurseForge: в архиве нет manifest.json")?.read_to_end(&mut bytes)?;
+    let text = String::from_utf8_lossy(&bytes);
+    let manifest: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).context("некорректный manifest.json")?;
+    if manifest["manifestType"] != "minecraftModpack" || !manifest["files"].is_array() {
+        bail!("это не сборка CurseForge: нет списка модов в manifest.json");
+    }
+    Ok(manifest)
+}
+
+/// (версия игры, загрузчик, версия загрузчика): «fabric-0.16.5» → fabric, 0.16.5.
+pub fn curseforge_game_info(manifest: &Value) -> (Option<String>, Option<String>, Option<String>) {
+    let minecraft = &manifest["minecraft"];
+    let loaders = minecraft["modLoaders"].as_array().cloned().unwrap_or_default();
+    let primary = loaders.iter().find(|l| l["primary"] == true).or_else(|| loaders.first());
+    let id = primary.and_then(|l| l["id"].as_str()).unwrap_or("");
+    let (name, version) = id.split_once('-').map(|(n, v)| (n.to_lowercase(), Some(v.to_string()))).unwrap_or((id.to_lowercase(), None));
+    let loader = ["fabric", "forge", "neoforge", "quilt"].contains(&name.as_str()).then_some(name);
+    (minecraft["version"].as_str().map(str::to_string), loader, version)
+}
+
+/// Чтение сборки CurseForge: моды, ресурспаки, шейдеры, карты и датапаки по номерам файлов.
+pub fn load_curseforge(archive: &Path, cf: &crate::curseforge::Client) -> Result<PackPlan> {
+    use crate::curseforge as c;
+    let manifest = read_curseforge_manifest(archive)?;
+    if !cf.available() {
+        bail!("Для сборок CurseForge нужна версия программы с поддержкой CurseForge (ключ API)");
+    }
+    let (game_version, loader, loader_version) = curseforge_game_info(&manifest);
+    let wanted: Vec<(u64, u64)> = manifest["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["required"].as_bool().unwrap_or(true))
+        .filter_map(|f| Some((f["projectID"].as_u64()?, f["fileID"].as_u64()?)))
+        .collect();
+    let files = cf.files_by_ids(&wanted.iter().map(|(_, f)| *f).collect::<Vec<_>>())?;
+    let mods = cf.mods(&wanted.iter().map(|(p, _)| *p).collect::<Vec<_>>())?;
+    let mut out = Vec::new();
+    for (project, file_id) in wanted {
+        let (Some(file), Some(m)) = (files.get(&file_id), mods.get(&project)) else { continue };
+        let class = m["classId"].as_u64().unwrap_or(c::CLASS_MODS);
+        let folder = match class {
+            c::CLASS_MODS => "mods",
+            12 => "resourcepacks",
+            6552 => "shaderpacks",
+            CLASS_WORLDS => "saves",
+            CLASS_DATAPACKS => DATAPACKS_DIR,
+            _ => continue, // Прочие классы к Minecraft не относятся
+        };
+        let version = c::to_version(file, Some(m));
+        let primary = &version.files[0];
+        let name = file["fileName"].as_str().unwrap_or("").to_string();
+        let path = format!("{folder}/{name}");
+        if name.is_empty() || safe_relative(&path).is_none() {
+            continue;
+        }
+        out.push(PackFile {
+            path,
+            url: Some(primary.url.clone()).filter(|u| !u.is_empty()),
+            hashes: primary.hashes.clone(),
+            size: primary.size,
+            name: m["name"].as_str().unwrap_or(&name).to_string(),
+            manual_url: primary.manual_url.clone(),
+            world: class == CLASS_WORLDS,
+            datapack: class == CLASS_DATAPACKS,
+        });
+    }
+    let overrides = format!("{}/", manifest["overrides"].as_str().unwrap_or("overrides").trim_matches('/'));
+    Ok(PackPlan {
+        name: manifest["name"].as_str().map(str::to_string).unwrap_or_else(|| file_stem(archive)),
+        version: manifest["version"].as_str().unwrap_or("").to_string(),
+        game_version,
+        loader,
+        loader_version,
+        files: out,
+        archive: archive.to_path_buf(),
+        overrides: vec![overrides],
+        kind: "curseforge".into(),
+        ..Default::default()
+    })
+}
+
+/// Распаковывает карту из .zip в saves. Внутри архива мир лежит либо в своей папке (Карта/level.dat), либо прямо
+/// в корне — тогда папкой мира становится имя файла карты. Существующие миры не перезаписываются: в них уже могли
+/// играть. Возвращает созданные папки миров.
+pub fn unpack_world(archive: &Path, saves_dir: &Path, file_name: &str) -> Result<Vec<PathBuf>> {
+    fs::create_dir_all(saves_dir)?;
+    let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
+    let names: Vec<String> = (0..zip.len()).map(|i| zip.by_index(i).map(|m| m.name().replace('\\', "/")).unwrap_or_default()).collect();
+    let flat = names.iter().any(|n| n == "level.dat");
+    let base = if flat {
+        let stem = Path::new(if file_name.is_empty() { archive.file_name().and_then(|n| n.to_str()).unwrap_or("World") } else { file_name })
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        safe_name(&stem)
+    } else {
+        String::new()
+    };
+    let mut created: Vec<String> = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
+    for (i, name) in names.iter().enumerate() {
+        if name.ends_with('/') || name.is_empty() {
+            continue;
+        }
+        let relative = if flat { format!("{base}/{name}") } else { name.clone() };
+        let Some(rel_path) = safe_relative(&relative) else { continue };
+        let Some((top, _)) = relative.split_once('/') else { continue }; // Одиночные файлы рядом с мирами не распаковываем
+        let top = top.to_string();
+        if skipped.contains(&top) {
+            continue;
+        }
+        if !created.contains(&top) {
+            if saves_dir.join(&top).exists() {
+                skipped.push(top);
+                continue;
+            }
+            created.push(top);
+        }
+        let dest = saves_dir.join(rel_path);
+        if let Some(dir) = dest.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        let mut member = zip.by_index(i)?;
+        std::io::copy(&mut member, &mut File::create(&dest)?)?;
+    }
+    Ok(created.into_iter().map(|t| saves_dir.join(t)).collect())
+}
+
+/// Миры, скачанные архивами, — распаковать в saves (архив удаляется).
+pub fn unpack_worlds(plan: &PackPlan, game_dir: &Path) -> Vec<String> {
+    let mut worlds = Vec::new();
+    for f in plan.files.iter().filter(|f| f.world) {
+        let Some(rel) = safe_relative(&f.path) else { continue };
+        let archive = game_dir.join(rel);
+        if !archive.is_file() {
+            continue;
+        }
+        let name = archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if let Ok(created) = unpack_world(&archive, &game_dir.join("saves"), &name) {
+            worlds.extend(created.iter().filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())));
+            let _ = fs::remove_file(&archive);
+        }
+    }
+    worlds
+}
+
+/// Кладёт датапаки сборки во все её миры (saves/<мир>/datapacks), где их ещё нет. Возвращает миры.
+pub fn spread_datapacks(plan: &PackPlan, game_dir: &Path) -> Vec<String> {
+    let names: Vec<String> = plan
+        .datapacks()
+        .iter()
+        .filter_map(|f| f.path.rsplit('/').next().map(str::to_string))
+        .filter(|n| game_dir.join(DATAPACKS_DIR).join(n).is_file())
+        .collect();
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let worlds = crate::content::list_worlds(game_dir);
+    for world in &worlds {
+        let folder = game_dir.join("saves").join(world).join("datapacks");
+        let _ = fs::create_dir_all(&folder);
+        for name in &names {
+            if !folder.join(name).exists() {
+                let _ = fs::copy(game_dir.join(DATAPACKS_DIR).join(name), folder.join(name));
+            }
+        }
+    }
+    worlds
 }
 
 fn file_stem(path: &Path) -> String {
@@ -160,8 +367,41 @@ fn file_stem(path: &Path) -> String {
 
 // --- Файл сборки из каталога ---
 
-/// Выпуски сборки на Modrinth от новых к старым.
+/// Выпуски сборки от новых к старым: (файл, релиз ли, версии игры). Сборки CurseForge — с CurseForge
+/// (без серверных архивов; если автор запретил скачивание программами, адрес пустой).
 pub fn releases(agent: &ureq::Agent, project_id: &str) -> Result<Vec<(PackRelease, bool, Vec<String>)>> {
+    if crate::curseforge::is_curseforge(project_id) {
+        let cf = crate::curseforge::Client::default();
+        let id = crate::curseforge::mod_id(project_id).context("неверный id сборки")?;
+        let mut files = Vec::new();
+        for index in (0..150).step_by(50) {
+            let page = cf.files_page(id, index, 50)?;
+            let len = page.len();
+            files.extend(page.into_iter().filter(|f| f["isServerPack"] != true));
+            if len < 50 {
+                break;
+            }
+        }
+        files.sort_by(|a, b| b["fileDate"].as_str().unwrap_or("").cmp(a["fileDate"].as_str().unwrap_or("")));
+        return Ok(files
+            .iter()
+            .map(|f| {
+                (
+                    PackRelease {
+                        url: f["downloadUrl"].as_str().unwrap_or("").to_string(),
+                        filename: f["fileName"].as_str().unwrap_or("modpack.zip").to_string(),
+                        version: f["displayName"].as_str().unwrap_or("").to_string(),
+                        id: f["id"].as_u64().map(|i| i.to_string()).unwrap_or_default(),
+                    },
+                    f["releaseType"] == 1,
+                    f["gameVersions"]
+                        .as_array()
+                        .map(|g| g.iter().filter_map(Value::as_str).filter(|v| v.starts_with(|c: char| c.is_ascii_digit())).map(str::to_string).collect())
+                        .unwrap_or_default(),
+                )
+            })
+            .collect());
+    }
     let url = format!("{}/project/{project_id}/version", crate::modrinth::API_BASE);
     let versions: Vec<Value> = agent.get(&url).call().with_context(|| format!("Modrinth: {url}"))?.into_json()?;
     Ok(versions
@@ -240,6 +480,9 @@ pub fn installed_release(agent: &ureq::Agent, state: &Value) -> Result<PackRelea
 
 /// Скачивает файл сборки в `folder` (повторно не качает, если он уже там).
 pub fn download_pack(agent: &ureq::Agent, release: &PackRelease, folder: &Path, cancelled: &AtomicBool) -> Result<PathBuf> {
+    if release.url.is_empty() {
+        bail!("Автор разрешает скачивать эту сборку только с сайта CurseForge");
+    }
     fs::create_dir_all(folder)?;
     let path = folder.join(safe_name(&release.filename));
     let file = PackFile { path: String::new(), url: Some(release.url.clone()), name: release.filename.clone(), ..Default::default() };
@@ -773,6 +1016,8 @@ pub fn install(
     let errors = download_files(agent, plan, &target.game_dir, &paths, progress, cancelled)?;
     progress(paths.len(), paths.len(), "Распаковываем настройки сборки…");
     extract_overrides(plan, &target.game_dir)?;
+    unpack_worlds(plan, &target.game_dir);
+    spread_datapacks(plan, &target.game_dir);
     save_state(plan, project_id, &target.game_dir, title)?;
     Ok(errors)
 }

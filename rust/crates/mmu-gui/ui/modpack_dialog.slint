@@ -231,3 +231,92 @@ export component JobCard inherits Rectangle {
         Text { text: root.job.text; color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
     }
 }
+
+export struct ManualRow {
+    name: string,
+    path: string,
+    status: string,
+    done: bool,
+    has-page: bool,
+    // Похожий файл на Modrinth: «Sodium 0.6.0»; пусто — нет
+    similar: string,
+    busy: bool,
+}
+
+// Файлы «только с сайта»: страницы, слежение за «Загрузками», похожие файлы с Modrinth.
+export component ManualFilesDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> summary;
+    in property <[ManualRow]> rows;
+    callback page(int);
+    callback similar(int);
+    callback open-all();
+    callback open-downloads();
+    callback close();
+
+    background: #00000099;
+    TouchArea { }
+
+    Card {
+        width: 680px;
+        height: layout.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        layout := VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+            Text { text: "Файлы, которые нужно скачать вручную"; color: Theme.text-muted; font-size: 13px; }
+            Text { text: root.title; color: Theme.text; font-size: 20px; font-weight: 700; wrap: word-wrap; }
+            Text {
+                text: "Автор разрешает скачивать эти файлы только с сайта CurseForge. Откройте страницы и скачайте файлы браузером в папку «Загрузки» — программа сама заметит их и положит в сборку. Окно можно не закрывать.";
+                color: Theme.text-muted; wrap: word-wrap;
+            }
+            Text { text: root.summary; color: Theme.text-faint; font-size: 12.5px; wrap: word-wrap; }
+            Rectangle {
+                height: min(320px, list.preferred-height + 16px);
+                border-radius: 8px;
+                background: Theme.surface2;
+                clip: true;
+                Flickable {
+                    content-height: list.preferred-height + 16px;
+                    list := VerticalLayout {
+                        x: 12px;
+                        y: 8px;
+                        width: parent.width - 24px;
+                        spacing: 8px;
+                        for row[i] in root.rows: HorizontalLayout {
+                            spacing: 10px;
+                            height: 32px;
+                            Text { text: row.name; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                            Text {
+                                text: row.status;
+                                color: row.done ? Theme.success : Theme.text-faint;
+                                font-weight: row.done ? 600 : 400;
+                                font-size: 12.5px;
+                                vertical-alignment: center;
+                                width: 170px;
+                                overflow: elide;
+                            }
+                            Btn { height: 30px; text: "Страница"; enabled: row.has-page && !row.done; clicked => { root.page(i); } }
+                            if row.similar != "": Btn {
+                                height: 30px;
+                                text: "С Modrinth…";
+                                enabled: !row.done && !row.busy;
+                                clicked => { root.similar(i); }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                padding-top: 8px;
+                Btn { text: "Открыть все страницы"; clicked => { root.open-all(); } }
+                Btn { text: "Открыть «Загрузки»"; clicked => { root.open-downloads(); } }
+                Rectangle { horizontal-stretch: 1; }
+                Btn { kind: 1; text: "Готово"; clicked => { root.close(); } }
+            }
+        }
+    }
+}

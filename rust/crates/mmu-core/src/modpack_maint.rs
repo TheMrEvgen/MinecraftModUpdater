@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 
 use crate::hash;
 use crate::modpack::{
-    self, download_pack, download_to, installed_release, load_mrpack, load_state, override_map, prism_components, safe_relative,
+    self, download_pack, download_to, installed_release, load_plan, load_state, override_map, prism_components, safe_relative,
     save_state, state_path, FileErrors, PackFile, PackPlan, PackRelease, Progress, STATE_DIR,
 };
 
@@ -61,19 +61,16 @@ pub fn is_curseforge(state: &Value) -> bool {
 /// План поставленного выпуска: из сохранённого архива, а если его нет или он от другого выпуска —
 /// скачанный заново из каталога в `folder`.
 pub fn installed_plan(agent: &ureq::Agent, state: &Value, folder: &Path, cancelled: &AtomicBool) -> Result<PackPlan> {
-    if is_curseforge(state) {
-        bail!("сборки CurseForge Rust-версия пока не обслуживает — откройте её в Python-версии");
-    }
     let version = state["version"].as_str().unwrap_or("");
     if let Some(archive) = state["archive"].as_str().filter(|a| !a.is_empty()) {
-        if let Ok(plan) = load_mrpack(Path::new(archive)) {
+        if let Ok(plan) = load_plan(Path::new(archive)) {
             if plan.version == version {
                 return Ok(plan);
             }
         }
     }
     let release = installed_release(agent, state)?;
-    let mut plan = load_mrpack(&download_pack(agent, &release, folder, cancelled)?)?;
+    let mut plan = load_plan(&download_pack(agent, &release, folder, cancelled)?)?;
     plan.source = Some(release);
     Ok(plan)
 }
@@ -471,9 +468,6 @@ pub fn undo_update(backup: &Path, game_dir: &Path) -> Result<()> {
 
 /// Вышла ли новая версия сборки (для той же версии игры, если такая есть): новый выпуск или None.
 pub fn check_update(agent: &ureq::Agent, state: &Value) -> Result<Option<PackRelease>> {
-    if is_curseforge(state) {
-        return Ok(None);
-    }
     let project = state["project_id"].as_str().unwrap_or("");
     let latest = modpack::latest_release(agent, project, state["game_version"].as_str())?;
     Ok((!latest.version.is_empty() && !same_version(state, &latest)).then_some(latest))
@@ -516,7 +510,7 @@ mod tests {
     fn repair_finds_missing_broken_and_overrides() {
         let dir = tempfile::tempdir().unwrap();
         let game = dir.path().join("game");
-        let plan = load_mrpack(&pack(dir.path(), "1", &[("mods/a.jar", b"A"), ("mods/b.jar", b"B"), ("mods/c.jar", b"C")], &[("config/x.toml", b"x")])).unwrap();
+        let plan = modpack::load_mrpack(&pack(dir.path(), "1", &[("mods/a.jar", b"A"), ("mods/b.jar", b"B"), ("mods/c.jar", b"C")], &[("config/x.toml", b"x")])).unwrap();
         write(&game, "mods/a.jar", b"A");
         write(&game, "mods/b.jar.disabled", b"broken");
         let repair = plan_repair(&plan, &game, &|_, _, _| {}, &AtomicBool::new(false)).unwrap();
@@ -531,7 +525,7 @@ mod tests {
     fn update_keeps_user_files_and_undoes() {
         let dir = tempfile::tempdir().unwrap();
         let game = dir.path().join("game");
-        let old = load_mrpack(&pack(dir.path(), "1", &[("mods/sodium-0.5.jar", b"S5"), ("mods/gone-1.0.jar", b"G")],
+        let old = modpack::load_mrpack(&pack(dir.path(), "1", &[("mods/sodium-0.5.jar", b"S5"), ("mods/gone-1.0.jar", b"G")],
                                     &[("config/a.toml", b"a1"), ("config/b.toml", b"b1")])).unwrap();
         write(&game, "mods/sodium-0.5.jar", b"S5");
         write(&game, "mods/gone-1.0.jar.disabled", b"G");
@@ -540,7 +534,7 @@ mod tests {
         save_state(&old, "proj", &game, "Pack").unwrap();
         write(&game, "config/b.toml", b"user"); // Пользователь поменял настройку
 
-        let new = load_mrpack(&pack(dir.path(), "2", &[("mods/sodium-0.6.jar", b"S6")],
+        let new = modpack::load_mrpack(&pack(dir.path(), "2", &[("mods/sodium-0.6.jar", b"S6")],
                                     &[("config/a.toml", b"a2"), ("config/b.toml", b"b2"), ("config/c.toml", b"c")])).unwrap();
         let state = load_state(&game).unwrap();
         let update = plan_update(&state, &new, &game).unwrap();

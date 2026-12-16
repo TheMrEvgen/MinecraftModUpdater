@@ -4,9 +4,9 @@ import { Icon, Btn, NavItem, Card, SectionTitle, Field, MenuRow } from "widgets.
 import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
-import { ModpackDialog, PackTaskDialog, JobCard, JobItem } from "modpack_dialog.slint";
+import { ModpackDialog, PackTaskDialog, ManualFilesDialog, ManualRow, JobCard, JobItem } from "modpack_dialog.slint";
 
-export { Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem }
+export { Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
 
 export struct ProfileItem {
     name: string,
@@ -486,7 +486,7 @@ export component AppWindow inherits Window {
     in property <string> files-info;
     in property <int> content-index;
     in property <[ModRow]> rows;
-    in property <[int]> counts: [0, 0, 0, 0, 0];
+    in property <[int]> counts: [0, 0, 0, 0, 0, 0];
     in property <int> category;
     in property <[string]> tags: ["Все метки"];
     in-out property <int> tag-index;
@@ -522,6 +522,8 @@ export component AppWindow inherits Window {
     in property <HitDetails> cat-panel;
     in property <string> cat-subtitle;
     in property <string> cat-error;
+    in property <int> cat-source;
+    in property <bool> cat-cf-available;
 
     // Статистика
     in property <StatsData> stats;
@@ -608,6 +610,7 @@ export component AppWindow inherits Window {
     callback cat-panel-close();
     callback cat-open-page(string);
     callback cat-from-file();
+    callback cat-source-chosen(int);
     callback stats-filter(string);
     callback stats-open-mod(string);
     callback stats-replace(string);
@@ -640,6 +643,15 @@ export component AppWindow inherits Window {
     in property <string> pt-action;
     callback pt-act();
     callback pt-cancel();
+    in property <bool> mf-visible;
+    in property <string> mf-title;
+    in property <string> mf-summary;
+    in property <[ManualRow]> mf-rows;
+    callback mf-page(int);
+    callback mf-similar(int);
+    callback mf-open-all();
+    callback mf-open-downloads();
+    callback mf-close();
     callback job-cancel(int);
     callback job-retry(int);
     callback job-close(int);
@@ -732,6 +744,9 @@ export component AppWindow inherits Window {
                 panel: root.cat-panel;
                 subtitle: root.cat-subtitle;
                 error: root.cat-error;
+                source-index: root.cat-source;
+                cf-available: root.cat-cf-available;
+                source-chosen(i) => { root.cat-source-chosen(i); }
                 content-chosen(i) => { root.cat-content-chosen(i); }
                 query-changed(t) => { root.cat-query-changed(t); }
                 sort-chosen(i) => { root.cat-sort-chosen(i); }
@@ -833,6 +848,16 @@ export component AppWindow inherits Window {
         cancel => { root.profile-cancel(); }
     }
 
+    if root.mf-visible: ManualFilesDialog {
+        title: root.mf-title;
+        summary: root.mf-summary;
+        rows: root.mf-rows;
+        page(i) => { root.mf-page(i); }
+        similar(i) => { root.mf-similar(i); }
+        open-all => { root.mf-open-all(); }
+        open-downloads => { root.mf-open-downloads(); }
+        close => { root.mf-close(); }
+    }
     if root.pt-visible: PackTaskDialog {
         caption: root.pt-caption;
         title: root.pt-title;

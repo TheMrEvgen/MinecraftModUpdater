@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use mmu_core::config::{self, Profile};
 use mmu_core::modpack::{self, FileErrors, PackPlan, Target};
+use mmu_core::modpack_manual;
 use mmu_core::modrinth::Client;
 use mmu_core::view::format_size;
 use slint::{ModelRc, SharedString, VecModel};
@@ -46,6 +47,8 @@ pub(crate) struct Job {
     pub(crate) cancel: Arc<AtomicBool>,
     pub(crate) profile: Option<String>,
     pub(crate) retry: Option<Retry>,
+    /// Файлы «только с сайта», которые ещё не скачаны: (сборка, папка игры)
+    pub(crate) manual: Option<(PackPlan, PathBuf)>,
 }
 
 pub struct ModpackState {
@@ -140,15 +143,18 @@ impl App {
             let result = (|| {
                 let release = modpack::latest_release(client.agent(), &project_id, game.as_deref())?;
                 let path = modpack::download_pack(client.agent(), &release, &config::data_dir().join("modpacks"), &AtomicBool::new(false))?;
-                let mut plan = modpack::load_mrpack(&path)?;
+                let mut plan = modpack::load_plan(&path)?;
                 plan.source = Some(release);
+                if !plan.manual().is_empty() {
+                    modpack_manual::resolve_manual(&client, &mut plan);
+                }
                 Ok::<_, anyhow::Error>(plan)
             })();
             post(move |app| app.modpack_prepared(generation, result));
         });
     }
 
-    /// Файл .mrpack с диска (кнопка «Из файла…» или двойной щелчок по файлу).
+    /// Файл сборки (.mrpack или .zip CurseForge) с диска (кнопка «Из файла…» или двойной щелчок по файлу).
     pub fn open_modpack_file(&mut self, path: &Path) {
         self.modpacks.generation += 1;
         let generation = self.modpacks.generation;
@@ -157,7 +163,12 @@ impl App {
         self.modpack_dialog_reset(&title);
         let path = path.to_path_buf();
         std::thread::spawn(move || {
-            let result = modpack::load_mrpack(&path);
+            let result = modpack::load_plan(&path).map(|mut plan| {
+                if !plan.manual().is_empty() {
+                    modpack_manual::resolve_manual(&Client::default(), &mut plan);
+                }
+                plan
+            });
             post(move |app| app.modpack_prepared(generation, result));
         });
     }
@@ -182,6 +193,16 @@ impl App {
                 let size = plan.size();
                 if size > 0 {
                     text.push_str(&format!(" · займёт около {}", format_size(size)));
+                }
+                if plan.from_modrinth > 0 {
+                    text.push_str(&format!(". Файлов «только с сайта» нашлось на Modrinth (те же самые) — {}, скачаем сами", plan.from_modrinth));
+                }
+                let manual = plan.manual().len();
+                if manual > 0 {
+                    text.push_str(&format!(
+                        ". Автор разрешает скачивать {manual} {} только с сайта CurseForge — после установки откроем окно, где их легко докачать",
+                        if manual == 1 { "файл" } else { "файла(ов)" }
+                    ));
                 }
                 if dialog.title.is_empty() || dialog.project_id.is_empty() {
                     ui.set_mp_title(plan.name.as_str().into());
@@ -297,6 +318,7 @@ impl App {
             cancel: cancel.clone(),
             profile: None,
             retry: None,
+            manual: None,
         });
         self.refresh_jobs();
         self.log(&format!("Установка сборки «{name}» → {}", target.game_dir.display()));
@@ -336,6 +358,7 @@ impl App {
             cancel: cancel.clone(),
             profile,
             retry: None,
+            manual: None,
         });
         self.refresh_jobs();
         (id, cancel)
@@ -389,9 +412,24 @@ impl App {
                     (None, None) => "Установлена — укажите эту папку в лаунчере".to_string(),
                     (None, loader) => format!("Установлена — поставьте {} в лаунчере", loader_name(loader)),
                 };
+                let manual_left = modpack_manual::still_missing(&plan.files, &game_dir).len();
+                if manual_left > 0 && failed.is_empty() {
+                    let name = profile.clone();
+                    self.toast_with(
+                        &format!("«{profile}»: {manual_left} файл(ов) автор разрешает скачать только с сайта CurseForge."),
+                        2,
+                        "Скачать вручную",
+                        30,
+                        move |app| app.job_manual(id, &name),
+                    );
+                }
                 if let Some(job) = self.job(id) {
                     job.profile = Some(profile);
-                    if failed.is_empty() {
+                    if failed.is_empty() && manual_left > 0 {
+                        job.state = 4;
+                        job.text = format!("Нужно скачать вручную: {manual_left} — нажмите «Повторить»");
+                        job.manual = Some((plan, game_dir));
+                    } else if failed.is_empty() {
                         job.state = 2;
                         job.text = ready;
                         job.retry = None;
@@ -464,9 +502,34 @@ impl App {
         }
     }
 
+    /// Окно файлов «только с сайта» для карточки сборки.
+    pub(crate) fn job_manual(&mut self, id: i32, title: &str) {
+        let Some((plan, game_dir)) = self.job(id).and_then(|j| j.manual.clone()) else { return };
+        let items = plan.manual().into_iter().cloned().collect();
+        self.open_manual_files(title, items, game_dir, plan.substitutes.clone(), move |app, left| {
+            if let Some(job) = app.job(id) {
+                if left == 0 {
+                    job.state = 2;
+                    job.text = "Установлена — все файлы на месте".into();
+                    job.manual = None;
+                } else {
+                    job.text = format!("Нужно скачать вручную: {left} — нажмите «Повторить»");
+                }
+            }
+            app.refresh_jobs();
+            if left == 0 {
+                app.forget_results();
+            }
+        });
+    }
+
     /// «Повторить»: докачать файлы сборки, которые не скачались.
     pub fn job_retry(&mut self, id: i32) {
         let Some(job) = self.job(id) else { return };
+        if job.retry.is_none() && job.manual.is_some() {
+            let title = job.profile.clone().unwrap_or_else(|| job.title.clone());
+            return self.job_manual(id, &title);
+        }
         let Some(retry) = job.retry.take() else { return };
         job.state = 0;
         job.text = "Ждёт очереди…".into();

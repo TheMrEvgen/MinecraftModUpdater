@@ -1,27 +1,78 @@
 //! Каталог: подбор версии под сборку и установка с обязательными зависимостями
 //! (перенос `scanner.resolve_project_install` и установки из `window/catalog.py`).
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use anyhow::Result;
 
 use crate::content::Content;
+use crate::curseforge;
 use crate::install::{self, Outcome};
 use crate::model::{Channel, Loader, ModEntry, Status};
 use crate::modrinth::{Client, Project, Version};
 use crate::transaction::Transaction;
 
+/// Источник проектов: Modrinth, CurseForge или оба сразу ([`Sources`] выбирает по id проекта).
+pub trait Source: Sync {
+    fn versions(&self, project_id: &str, game_version: &str, loaders: &[&str]) -> Result<Vec<Version>>;
+    fn projects(&self, ids: &[String]) -> Result<HashMap<String, Project>>;
+}
+
+impl Source for Client {
+    fn versions(&self, project_id: &str, game_version: &str, loaders: &[&str]) -> Result<Vec<Version>> {
+        self.project_versions(project_id, game_version, loaders)
+    }
+    fn projects(&self, ids: &[String]) -> Result<HashMap<String, Project>> {
+        Client::projects(self, ids)
+    }
+}
+
+impl Source for curseforge::Client {
+    fn versions(&self, project_id: &str, game_version: &str, loaders: &[&str]) -> Result<Vec<Version>> {
+        let loader = loaders.iter().copied().find(|l| curseforge::loader_type(l).is_some()).unwrap_or("");
+        self.project_versions(project_id, game_version, loader)
+    }
+    fn projects(&self, ids: &[String]) -> Result<HashMap<String, Project>> {
+        curseforge::Client::projects(self, ids)
+    }
+}
+
+/// Modrinth и CurseForge вместе: проект «cf:…» спрашивается у CurseForge, остальные — у Modrinth.
+#[derive(Default)]
+pub struct Sources {
+    pub modrinth: Client,
+    pub curseforge: curseforge::Client,
+}
+
+impl Source for Sources {
+    fn versions(&self, project_id: &str, game_version: &str, loaders: &[&str]) -> Result<Vec<Version>> {
+        if curseforge::is_curseforge(project_id) {
+            self.curseforge.versions(project_id, game_version, loaders)
+        } else {
+            self.modrinth.versions(project_id, game_version, loaders)
+        }
+    }
+    fn projects(&self, ids: &[String]) -> Result<HashMap<String, Project>> {
+        let (cf, mr): (Vec<String>, Vec<String>) = ids.iter().cloned().partition(|i| curseforge::is_curseforge(i));
+        let mut out = if mr.is_empty() { HashMap::new() } else { self.modrinth.projects(&mr)? };
+        if !cf.is_empty() && self.curseforge.available() {
+            out.extend(self.curseforge.projects(&cf)?);
+        }
+        Ok(out)
+    }
+}
+
 /// Последняя версия проекта в канале для игры и загрузчика.
 pub fn latest_version(
-    client: &Client,
+    client: &dyn Source,
     project_id: &str,
     game_version: &str,
     loaders: &[&str],
     channel: Channel,
 ) -> Result<Option<Version>> {
-    let versions = client.project_versions(project_id, game_version, loaders)?;
+    let versions = client.versions(project_id, game_version, loaders)?;
     let types = channel.version_types();
     Ok(versions.into_iter().find(|v| types.contains(&v.version_type.as_str()) || v.version_type.is_empty()))
 }
@@ -46,7 +97,7 @@ pub struct Plan {
 }
 
 pub fn resolve(
-    client: &Client,
+    client: &dyn Source,
     project_id: &str,
     game_version: &str,
     loader: Loader,
@@ -92,7 +143,7 @@ pub fn resolve(
 }
 
 /// Названия проектов для плана (для подтверждения и уведомлений).
-pub fn titles(client: &Client, plan: &Plan) -> Vec<String> {
+pub fn titles(client: &dyn Source, plan: &Plan) -> Vec<String> {
     let ids: Vec<String> = plan.items.iter().map(|(p, _)| p.clone()).collect();
     let projects = client.projects(&ids).unwrap_or_default();
     ids.iter().map(|id| projects.get(id).map(|p| p.title.clone()).unwrap_or_else(|| id.clone())).collect()

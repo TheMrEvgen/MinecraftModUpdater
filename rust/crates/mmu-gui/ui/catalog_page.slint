@@ -1,4 +1,4 @@
-// Страница «Каталог»: поиск на Modrinth и установка в текущую сборку.
+// Страница «Каталог»: поиск на Modrinth или CurseForge и установка в текущую сборку.
 
 import { ComboBox, ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
@@ -112,6 +112,7 @@ component HitView inherits Rectangle {
 component HitPanel inherits Card {
     in property <HitDetails> data;
     in property <string> install-text;
+    in property <string> site: "Modrinth";
     callback close();
     callback install();
     callback open-page();
@@ -158,7 +159,7 @@ component HitPanel inherits Card {
                 enabled: !data.installing;
                 clicked => { root.install(); }
             }
-            Btn { has-icon: true; icon: @image-url("icons/external.svg"); text: "Открыть на Modrinth"; clicked => { root.open-page(); } }
+            Btn { has-icon: true; icon: @image-url("icons/external.svg"); text: "Открыть на " + root.site; clicked => { root.open-page(); } }
             VerticalLayout {
                 spacing: 3px;
                 if data.categories != "": Text { text: "Категории: " + data.categories; color: Theme.text-muted; font-size: 13px; wrap: word-wrap; }
@@ -200,6 +201,9 @@ export component CatalogPage inherits Rectangle {
     in property <HitDetails> panel;
     in property <string> subtitle;
     in property <string> error;
+    in property <int> source-index;
+    in property <bool> cf-available;
+    callback source-chosen(int);
 
     callback content-chosen(int);
     callback query-changed(string);
@@ -238,18 +242,23 @@ export component CatalogPage inherits Rectangle {
                 height: 34px;
                 has-icon: true;
                 icon: @image-url("icons/import.svg");
-                text: "Из файла .mrpack…";
+                text: "Из файла…";
                 clicked => { root.from-file(); }
             }
         }
         HorizontalLayout {
             spacing: 10px;
+            if root.cf-available: HorizontalLayout {
+                spacing: 4px;
+                TabBtn { text: "Modrinth"; active: root.source-index == 0; clicked => { root.source-chosen(0); } }
+                TabBtn { text: "CurseForge"; active: root.source-index == 1; clicked => { root.source-chosen(1); } }
+            }
             Field {
                 horizontal-stretch: 1;
                 text <=> root.query;
                 has-icon: true;
                 icon: @image-url("icons/search.svg");
-                placeholder: "Поиск на Modrinth";
+                placeholder: root.source-index == 1 ? "Найти на CurseForge: название, описание…" : "Поиск на Modrinth";
                 edited(t) => { root.query-changed(t); }
             }
             ComboBox {
@@ -299,6 +308,7 @@ export component CatalogPage inherits Rectangle {
             if root.panel-visible: HitPanel {
                 data: root.panel;
                 install-text: root.install-text;
+                site: root.source-index == 1 ? "CurseForge" : "Modrinth";
                 close => { root.panel-close(); }
                 install => { root.install(root.panel.id); }
                 open-page => { root.open-page(root.panel.id); }

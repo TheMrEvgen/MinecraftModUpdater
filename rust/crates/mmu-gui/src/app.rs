@@ -87,6 +87,8 @@ pub struct App {
     /// Кнопки уведомлений: ключ уведомления → что сделать по нажатию
     pub(crate) toast_actions: HashMap<i32, ToastAction>,
     pub(crate) toast_next: i32,
+    /// Окно файлов «только с сайта»
+    pub(crate) manual: Option<crate::manual::ManualState>,
 }
 
 /// Что сделать по кнопке уведомления.
@@ -317,7 +319,8 @@ impl App {
         ui.set_all_checked(!self.entries.is_empty() && self.checked.len() == self.entries.len());
 
         let total: u64 = self.entries.iter().map(|e| e.size).sum();
-        ui.set_files_info(format!("{} файлов · {}", self.entries.len(), view::format_size(total)).into());
+        let files = self.entries.iter().filter(|e| e.has_file()).count();
+        ui.set_files_info(format!("{files} файлов · {}", view::format_size(total)).into());
 
         let tags = view::collect_tags(&self.entries, &personal);
         self.tag_keys = tags.iter().map(|(k, _, _)| k.clone()).collect();
@@ -328,7 +331,13 @@ impl App {
         ui.set_tag_index(tag_index as i32);
 
         let problems = self.entries.iter().filter(|e| view::is_problem(e)).count();
-        let banner = if problems > 0 && !self.banner_closed && self.content == Content::Mods {
+        let missing = self.entries.iter().filter(|e| e.status == mmu_core::Status::Required).count();
+        let banner = if missing > 0 && !self.banner_closed && self.content == Content::Mods {
+            format!(
+                "Проблемы в сборке: {problems}. Не хватает обязательных зависимостей: {missing} — без них игра не запустится. \
+                 Поставьте их кнопкой ↓ в строке «Не установлен» (раздел «К установке»)."
+            )
+        } else if problems > 0 && !self.banner_closed && self.content == Content::Mods {
             format!(
                 "Проблемы в сборке: {problems}. Моды «Не для этой версии» сделаны для другой игры или загрузчика — \
                  игра может не запуститься. Программа предложит обновление, когда подходящая версия выйдет."
@@ -349,17 +358,27 @@ impl App {
         let note = p.note(e);
         let subtitle = if !note.is_empty() && sub_tone.is_none() { format!("📝 {note}") } else { subtitle };
         let icon = e.project_id.as_ref().and_then(|pid| self.icons.get(pid)).cloned();
-        let new_version = if view::is_updatable(e, p) { e.new_version().unwrap_or_default() } else { "" };
+        let new_version = if view::is_updatable(e, p) {
+            e.new_version().unwrap_or_default()
+        } else if e.can_install() {
+            e.latest.as_ref().map(|v| v.version_number.as_str()).unwrap_or_default()
+        } else {
+            ""
+        };
         ModRow {
             header: false,
-            key: e.file_name.as_str().into(),
+            key: e.row_key().into(),
             name: e.name.as_str().into(),
             subtitle: subtitle.into(),
             sub_tone: sub_tone.map(|t| t.index()).unwrap_or(0),
             has_sub_tone: sub_tone.is_some(),
             version: e.current_version().into(),
             new_version: new_version.into(),
-            size: view::format_size(e.size).into(),
+            size: if e.has_file() {
+                view::format_size(e.size).into()
+            } else {
+                e.latest.as_ref().and_then(|v| v.primary_file()).map(|f| view::format_size(f.size)).unwrap_or_default().into()
+            },
             date: view::format_date(&e.date).into(),
             status: status.into(),
             tone: tone.index(),
@@ -369,9 +388,11 @@ impl App {
             disabled: e.disabled,
             favorite: p.is_favorite(e),
             pinned: p.is_pinned(e),
-            checked: self.checked.contains(&e.file_name),
-            can_update: view::is_updatable(e, p),
-            selected: self.selected.as_deref() == Some(e.file_name.as_str()),
+            checked: self.checked.contains(&e.row_key()),
+            can_update: view::is_updatable(e, p) || e.can_install(),
+            has_file: e.has_file(),
+            manual: e.manual_url().is_some(),
+            selected: self.selected.as_deref() == Some(e.row_key().as_str()),
             has_page: e.page_url(project_type).is_some(),
             ..Default::default()
         }
@@ -382,11 +403,11 @@ impl App {
         let Some(image) = image else { return };
         self.icons.insert(project_id.clone(), image.clone());
         self.catalog_icon_ready(&project_id, &image);
-        let files: HashSet<&str> = self
+        let files: HashSet<String> = self
             .entries
             .iter()
             .filter(|e| e.project_id.as_deref() == Some(project_id.as_str()))
-            .map(|e| e.file_name.as_str())
+            .map(|e| e.row_key())
             .collect();
         for i in 0..self.rows.row_count() {
             let mut row = self.rows.row_data(i).unwrap();
@@ -402,7 +423,7 @@ impl App {
     }
 
     fn entry(&self, file: &str) -> Option<&ModEntry> {
-        self.entries.iter().find(|e| e.file_name == file)
+        self.entries.iter().find(|e| e.row_key() == file)
     }
 
     fn refresh_details(&self) {
@@ -415,9 +436,15 @@ impl App {
         let (status, tone) = view::status_label(e, &p);
         let icon = e.project_id.as_ref().and_then(|pid| self.icons.get(pid)).cloned();
         let tags: Vec<String> = view::entry_tags(e, &p).into_iter().map(|(_, t)| t).collect();
-        let reason = e.reason.clone().or_else(|| e.duplicate_of.as_ref().map(|m| format!("Лишняя копия — основной файл {m}")));
+        let issues = view::entry_issues(e);
+        let reason = (!issues.is_empty()).then(|| {
+            let text = issues.join(", ");
+            let mut chars = text.chars();
+            chars.next().map(|c| c.to_uppercase().chain(chars).collect::<String>()).unwrap_or_default()
+        });
+        let install_version = e.latest.as_ref().filter(|_| e.can_install()).map(|v| v.version_number.clone()).unwrap_or_default();
         ui.set_details(DetailsData {
-            key: e.file_name.as_str().into(),
+            key: e.row_key().into(),
             name: e.name.as_str().into(),
             file_name: e.file_name.as_str().into(),
             status: status.into(),
@@ -428,7 +455,11 @@ impl App {
             icon: icon.unwrap_or_default(),
             letter: e.name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default().into(),
             version: e.current_version().into(),
-            new_version: if view::is_updatable(e, &p) { e.new_version().unwrap_or_default().into() } else { SharedString::new() },
+            new_version: if view::is_updatable(e, &p) {
+                e.new_version().unwrap_or_default().into()
+            } else {
+                install_version.as_str().into()
+            },
             size: view::format_size(e.size).into(),
             date: view::format_date(&e.date).into(),
             side: e.side().unwrap_or_default().into(),
@@ -438,7 +469,12 @@ impl App {
             pinned: p.is_pinned(e),
             favorite: p.is_favorite(e),
             note: p.note(e).into(),
-            can_update: view::is_updatable(e, &p),
+            can_update: view::is_updatable(e, &p) || e.can_install(),
+            has_file: e.has_file(),
+            manual: e.manual_url().is_some(),
+            manual_version: e.new_version().filter(|_| e.manual_url().is_some()).unwrap_or_default().into(),
+            source: e.source().into(),
+            required_by: e.required_by.join(", ").into(),
         });
         ui.set_details_visible(true);
     }
@@ -464,7 +500,7 @@ impl App {
     }
 
     pub fn check_all(&mut self, on: bool) {
-        self.checked = if on { self.entries.iter().map(|e| e.file_name.clone()).collect() } else { HashSet::new() };
+        self.checked = if on { self.entries.iter().map(|e| e.row_key()).collect() } else { HashSet::new() };
         self.refresh_rows();
     }
 
@@ -586,7 +622,7 @@ impl App {
                 self.entries = report.entries;
                 self.checked_at.insert(key.clone());
                 self.results.insert(key, self.entries.clone());
-                self.checked.retain(|f| self.entries.iter().any(|e| &e.file_name == f));
+                self.checked.retain(|f| self.entries.iter().any(|e| &e.row_key() == f));
                 self.refresh_rows();
             }
             Err(e) => self.toast(&format!("Проверка не удалась: {e:#}"), 3),
@@ -609,7 +645,10 @@ impl App {
         let picked: Vec<ModEntry> = self
             .entries
             .iter()
-            .filter(|e| view::is_updatable(e, &personal) && (files.is_empty() || files.contains(&e.file_name)))
+            .filter(|e| {
+                let wanted = files.is_empty() || files.contains(&e.row_key());
+                wanted && (view::is_updatable(e, &personal) || (!files.is_empty() && e.can_install()))
+            })
             .cloned()
             .collect();
         if picked.is_empty() {
@@ -687,7 +726,14 @@ impl App {
                     ops::open(&url);
                 }
             }
-            "folder" => ops::show_in_explorer(&e.path),
+            "folder" if e.has_file() => ops::show_in_explorer(&e.path),
+            "manual" => {
+                if let Some(url) = e.manual_url() {
+                    ops::open(url);
+                    self.toast("Скачайте файл на странице и положите его в папку модов — программа увидит его при следующей проверке", 0);
+                }
+            }
+            "folder" | "pin" | "disable" | "delete" if !e.has_file() => {}
             "favorite" => {
                 let key = e.key();
                 if let Some(pos) = self.config.favorites.iter().position(|k| *k == key) {
@@ -775,11 +821,12 @@ impl App {
     }
 
     pub fn bulk(&mut self, action: &str) {
-        let picked: Vec<ModEntry> = self.entries.iter().filter(|e| self.checked.contains(&e.file_name)).cloned().collect();
+        let picked: Vec<ModEntry> = self.entries.iter().filter(|e| self.checked.contains(&e.row_key())).cloned().collect();
+        let files: Vec<ModEntry> = picked.iter().filter(|e| e.has_file()).cloned().collect();
         match action {
-            "update" => self.update(picked.iter().map(|e| e.file_name.clone()).collect()),
-            "disable" => self.toggle_disabled(&picked),
-            "delete" => self.confirm_delete(picked),
+            "update" => self.update(picked.iter().map(|e| e.row_key()).collect()),
+            "disable" => self.toggle_disabled(&files),
+            "delete" => self.confirm_delete(files),
             _ => {
                 self.checked.clear();
                 self.refresh_rows();
@@ -1274,6 +1321,7 @@ pub fn init(ui: &AppWindow) {
         modpacks: crate::modpacks::ModpackState::new(),
         toast_actions: HashMap::new(),
         toast_next: 0,
+        manual: None,
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1363,6 +1411,7 @@ pub fn init(ui: &AppWindow) {
     crate::stats::connect(ui);
     crate::modpacks::connect(ui);
     crate::modpack_tools::connect(ui);
+    crate::manual::connect(ui);
     with_app(|a| {
         a.apply_theme();
         a.log(&format!("Minecraft Mod Updater {} (alpha) запущен", mmu_core::VERSION));

@@ -57,12 +57,14 @@ pub fn status_label(e: &ModEntry, p: &Personal) -> (&'static str, Tone) {
         Status::UpdateAvailable => ("Обновление", Tone::Accent),
         Status::WrongGame => ("Не для этой версии", Tone::Warning),
         Status::Duplicate => ("Дубликат", Tone::Danger),
-        Status::NotFound => ("Не на Modrinth", Tone::Faint),
+        Status::NotFound => ("Нет в каталогах", Tone::Faint),
+        Status::Required => ("Не установлен", Tone::Warning),
     }
 }
 
 pub fn is_problem(e: &ModEntry) -> bool {
-    matches!(e.status, Status::WrongGame | Status::Duplicate)
+    matches!(e.status, Status::WrongGame | Status::Duplicate | Status::Required) || (!e.disabled && !e.issues.is_empty())
+        || e.duplicate_source.is_some()
 }
 
 /// Попадает в «Обновить всё»: есть что скачать, не закреплён и не выключен.
@@ -74,6 +76,7 @@ pub fn is_updatable(e: &ModEntry, p: &Personal) -> bool {
 pub enum Group {
     Problems,
     Updates,
+    Install,
     Ok,
     NotFound,
     Disabled,
@@ -84,6 +87,7 @@ impl Group {
         match self {
             Group::Problems => "Проблемы",
             Group::Updates => "Обновления",
+            Group::Install => "К установке",
             Group::Ok => "Актуальные",
             Group::NotFound => "Нет в каталогах",
             Group::Disabled => "Выключенные",
@@ -94,6 +98,8 @@ impl Group {
 pub fn group_of(e: &ModEntry, p: &Personal) -> Group {
     if e.disabled {
         Group::Disabled
+    } else if e.status == Status::Required {
+        Group::Install
     } else if is_problem(e) {
         Group::Problems
     } else if e.status == Status::UpdateAvailable && !p.is_pinned(e) {
@@ -114,11 +120,12 @@ pub enum Category {
     Problems,
     NotFound,
     Disabled,
+    Install,
 }
 
 impl Category {
-    pub const ALL: [Category; 5] =
-        [Category::All, Category::Updates, Category::Problems, Category::NotFound, Category::Disabled];
+    pub const ALL: [Category; 6] =
+        [Category::All, Category::Updates, Category::Problems, Category::NotFound, Category::Disabled, Category::Install];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -127,6 +134,7 @@ impl Category {
             Category::Problems => "Проблемы",
             Category::NotFound => "Нет в каталогах",
             Category::Disabled => "Выключенные",
+            Category::Install => "К установке",
         }
     }
 
@@ -137,11 +145,12 @@ impl Category {
             Category::Problems => is_problem(e),
             Category::NotFound => e.status == Status::NotFound,
             Category::Disabled => e.disabled,
+            Category::Install => e.status == Status::Required,
         }
     }
 }
 
-pub fn category_counts(entries: &[ModEntry], p: &Personal) -> [usize; 5] {
+pub fn category_counts(entries: &[ModEntry], p: &Personal) -> [usize; 6] {
     Category::ALL.map(|c| entries.iter().filter(|e| c.matches(e, p)).count())
 }
 
@@ -277,16 +286,43 @@ pub fn collect_tags(entries: &[ModEntry], p: &Personal) -> Vec<(String, String, 
 
 /// Вторая строка под названием и её цвет.
 pub fn subtitle(e: &ModEntry) -> (String, Option<Tone>) {
-    if let Some(reason) = &e.reason {
-        return (format!("⚠ {}", capitalize(reason)), Some(Tone::Warning));
+    let issues = entry_issues(e);
+    if !issues.is_empty() {
+        let tone = if e.duplicate_of.is_some() { Tone::Danger } else { Tone::Warning };
+        return (format!("⚠ {}", capitalize(&issues.join(", "))), Some(tone));
     }
-    if let Some(main) = &e.duplicate_of {
-        return (format!("⚠ Лишняя копия — основной файл {main}"), Some(Tone::Danger));
+    if let (Some(version), Some(_)) = (e.new_version(), e.manual_url()) {
+        return (format!("Новая версия {version} — автор разрешает скачивать её только с сайта CurseForge"), Some(Tone::Info));
+    }
+    if e.status == Status::Required && !e.required_by.is_empty() {
+        return (format!("Нужен для: {}", e.required_by.join(", ")), Some(Tone::Warning));
     }
     if !e.description.is_empty() {
         return (e.description.split_whitespace().collect::<Vec<_>>().join(" "), None);
     }
+    if !e.required_by.is_empty() {
+        return (format!("Зависимость для: {}", e.required_by.join(", ")), None);
+    }
     (e.file_name.clone(), None)
+}
+
+/// Проблемы мода одной строкой: дубликаты, другая версия игры, недостающие и несовместимые зависимости.
+pub fn entry_issues(e: &ModEntry) -> Vec<String> {
+    let mut issues = Vec::new();
+    match (&e.duplicate_of, &e.duplicate_source) {
+        (Some(file), Some(source)) => {
+            issues.push(format!("этот мод уже стоит с {source} ({file}) — оставьте одну копию, иначе игра упадёт"))
+        }
+        (Some(file), None) => issues.push(format!("лишняя копия — основной файл {file}")),
+        _ if !e.duplicates.is_empty() => issues.push(format!("дубликат: {}", e.duplicates.join(", "))),
+        _ => {}
+    }
+    if e.disabled {
+        return issues; // Выключенный мод не загружается — его зависимости не важны
+    }
+    issues.extend(e.reason.iter().cloned());
+    issues.extend(e.issues.iter().cloned());
+    issues
 }
 
 fn capitalize(s: &str) -> String {
@@ -452,7 +488,10 @@ mod tests {
             file_name: format!("{name}.jar"),
             status,
             project_id: Some(name.to_lowercase()),
-            latest: (status == Status::UpdateAvailable).then(Default::default),
+            latest: (status == Status::UpdateAvailable).then(|| crate::modrinth::Version {
+                files: vec![crate::modrinth::VersionFile { url: "https://x/y.jar".into(), ..Default::default() }],
+                ..Default::default()
+            }),
             ..Default::default()
         }
     }
@@ -461,7 +500,7 @@ mod tests {
     fn groups_and_headers() {
         let mut off = entry("Off", Status::UpToDate);
         off.disabled = true;
-        let entries = vec![
+        let mut entries = vec![
             entry("Zeta", Status::UpToDate),
             entry("Alpha", Status::UpdateAvailable),
             entry("Wrong", Status::WrongGame),
@@ -469,14 +508,18 @@ mod tests {
             entry("Lost", Status::NotFound),
         ];
         let p = Personal::default();
+        let mut missing = entry("Lib", Status::Required);
+        missing.required_by = vec!["Zeta".into()];
+        entries.push(missing);
         let rows = build_rows(&entries, &p, Category::All, "", None, Sort::Status, true);
         let titles: Vec<String> = rows.iter().map(|r| match r {
             Row::Header { title, count } => format!("# {title} {count}"),
             Row::Mod(i) => entries[*i].name.clone(),
         }).collect();
-        assert_eq!(titles, ["# Проблемы 1", "Wrong", "# Обновления 1", "Alpha", "# Актуальные 1", "Zeta",
-                            "# Нет в каталогах 1", "Lost", "# Выключенные 1", "Off"]);
-        assert_eq!(category_counts(&entries, &p), [5, 1, 1, 1, 1]);
+        assert_eq!(titles, ["# Проблемы 1", "Wrong", "# Обновления 1", "Alpha", "# К установке 1", "Lib",
+                            "# Актуальные 1", "Zeta", "# Нет в каталогах 1", "Lost", "# Выключенные 1", "Off"]);
+        assert_eq!(category_counts(&entries, &p), [6, 1, 2, 1, 1, 1]);
+        assert_eq!(subtitle(&entries[5]).0, "Нужен для: Zeta");
     }
 
     #[test]
