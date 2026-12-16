@@ -173,6 +173,11 @@ const LOADER_CATEGORIES: &[&str] = &[
     "datapack", "bukkit", "paper", "spigot", "folia", "sponge", "velocity", "waterfall", "bungeecord", "purpur",
 ];
 
+/// Категория-загрузчик (fabric, paper…) — в метках не показывается.
+pub fn is_loader_category(c: &str) -> bool {
+    LOADER_CATEGORIES.contains(&c)
+}
+
 pub fn category_label(c: &str) -> &str {
     match c {
         "adventure" => "приключения",

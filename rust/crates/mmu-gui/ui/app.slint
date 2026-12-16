@@ -2,8 +2,9 @@ import { ComboBox, ListView, ScrollView, Switch, Palette } from "std-widgets.sli
 import { Theme } from "theme.slint";
 import { Icon, Btn, NavItem, Card, SectionTitle, Field, MenuRow } from "widgets.slint";
 import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
+import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 
-export { Theme, ModRow, DetailsData }
+export { Theme, ModRow, DetailsData, HitRow, HitDetails }
 
 export struct ProfileItem {
     name: string,
@@ -518,6 +519,22 @@ export component AppWindow inherits Window {
     in property <string> banner;
     in property <int> banner-tone: 2;
 
+    // Каталог
+    in property <int> cat-content;
+    in property <[HitRow]> cat-hits;
+    in property <bool> cat-searching;
+    in property <string> cat-found;
+    in property <bool> cat-can-more;
+    in property <[string]> cat-categories: ["Все категории"];
+    in-out property <int> cat-category;
+    in-out property <int> cat-sort;
+    in-out property <string> cat-query;
+    in-out property <bool> cat-only-version: true;
+    in property <bool> cat-panel-visible;
+    in property <HitDetails> cat-panel;
+    in property <string> cat-subtitle;
+    in property <string> cat-error;
+
     // Остальные страницы
     in property <[HistoryItem]> history;
     in property <[string]> log-lines;
@@ -568,6 +585,16 @@ export component AppWindow inherits Window {
     callback bulk(string);
     callback more(string);
     callback close-banner();
+    callback cat-content-chosen(int);
+    callback cat-query-changed(string);
+    callback cat-sort-chosen(int);
+    callback cat-category-chosen(int);
+    callback cat-only-version-toggled(bool);
+    callback cat-hit-clicked(string);
+    callback cat-install(string);
+    callback cat-more();
+    callback cat-panel-close();
+    callback cat-open-page(string);
     callback history-rollback(int);
     callback history-refresh();
     callback log-copy();
@@ -655,7 +682,32 @@ export component AppWindow inherits Window {
                 more(a) => { root.more(a); }
                 close-banner => { root.close-banner(); }
             }
-            if root.page == 1: PlaceholderPage { title: "Каталог"; text: "Поиск и установка модов, шейдеров, ресурспаков и сборок с Modrinth и CurseForge."; }
+            if root.page == 1: CatalogPage {
+                content-index: root.cat-content;
+                hits: root.cat-hits;
+                searching: root.cat-searching;
+                found-text: root.cat-found;
+                can-more: root.cat-can-more;
+                categories: root.cat-categories;
+                category-index <=> root.cat-category;
+                sort-index <=> root.cat-sort;
+                query <=> root.cat-query;
+                only-version <=> root.cat-only-version;
+                panel-visible: root.cat-panel-visible;
+                panel: root.cat-panel;
+                subtitle: root.cat-subtitle;
+                error: root.cat-error;
+                content-chosen(i) => { root.cat-content-chosen(i); }
+                query-changed(t) => { root.cat-query-changed(t); }
+                sort-chosen(i) => { root.cat-sort-chosen(i); }
+                category-chosen(i) => { root.cat-category-chosen(i); }
+                only-version-toggled(v) => { root.cat-only-version-toggled(v); }
+                hit-clicked(id) => { root.cat-hit-clicked(id); }
+                install(id) => { root.cat-install(id); }
+                more => { root.cat-more(); }
+                panel-close => { root.cat-panel-close(); }
+                open-page(id) => { root.cat-open-page(id); }
+            }
             if root.page == 2: HistoryPage {
                 items: root.history;
                 folder: root.path;

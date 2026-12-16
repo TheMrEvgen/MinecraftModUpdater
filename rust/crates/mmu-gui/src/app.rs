@@ -37,14 +37,14 @@ pub fn with_app<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
 }
 
 /// Выполнить позже в потоке окна (после текущего обработчика).
-fn defer(f: impl FnOnce(&mut App) + 'static) {
+pub(crate) fn defer(f: impl FnOnce(&mut App) + 'static) {
     slint::Timer::single_shot(Duration::ZERO, move || {
         with_app(f);
     });
 }
 
 /// Из рабочего потока — в поток окна.
-fn post(f: impl FnOnce(&mut App) + Send + 'static) {
+pub(crate) fn post(f: impl FnOnce(&mut App) + Send + 'static) {
     let _ = slint::invoke_from_event_loop(move || {
         with_app(f);
     });
@@ -53,42 +53,44 @@ fn post(f: impl FnOnce(&mut App) + Send + 'static) {
 type Pending = Box<dyn FnOnce(&mut App)>;
 
 pub struct App {
-    ui: Weak<AppWindow>,
-    config: Config,
-    content: Content,
+    pub(crate) ui: Weak<AppWindow>,
+    pub(crate) config: Config,
+    pub(crate) content: Content,
     /// Результаты проверки по (сборка, тип контента) — вкладки переключаются без новой проверки
-    results: HashMap<(String, Content), Vec<ModEntry>>,
-    checked_at: HashSet<(String, Content)>,
-    entries: Vec<ModEntry>,
-    rows: Rc<VecModel<ModRow>>,
-    checked: HashSet<String>,
-    selected: Option<String>,
-    category: Category,
-    sort: Sort,
-    query: String,
-    tag_keys: Vec<String>,
-    tag: Option<String>,
-    icons: HashMap<String, Image>,
-    icons_requested: HashSet<String>,
-    icon_jobs: Sender<icons::Job>,
-    busy: bool,
-    cancel: Arc<AtomicBool>,
-    generation: u64,
-    log: Rc<VecModel<SharedString>>,
-    toasts: Rc<VecModel<ToastData>>,
-    pending: Option<Pending>,
-    instances: Vec<(String, PathBuf)>,
-    editing: Option<String>,
-    banner_closed: bool,
-    history: Vec<transaction::Stored>,
+    pub(crate) results: HashMap<(String, Content), Vec<ModEntry>>,
+    pub(crate) checked_at: HashSet<(String, Content)>,
+    pub(crate) entries: Vec<ModEntry>,
+    pub(crate) rows: Rc<VecModel<ModRow>>,
+    pub(crate) checked: HashSet<String>,
+    pub(crate) selected: Option<String>,
+    pub(crate) category: Category,
+    pub(crate) sort: Sort,
+    pub(crate) query: String,
+    pub(crate) tag_keys: Vec<String>,
+    pub(crate) tag: Option<String>,
+    pub(crate) icons: HashMap<String, Image>,
+    pub(crate) icons_requested: HashSet<String>,
+    pub(crate) icon_jobs: Sender<icons::Job>,
+    pub(crate) busy: bool,
+    pub(crate) cancel: Arc<AtomicBool>,
+    pub(crate) generation: u64,
+    pub(crate) log: Rc<VecModel<SharedString>>,
+    pub(crate) toasts: Rc<VecModel<ToastData>>,
+    pub(crate) pending: Option<Pending>,
+    pub(crate) pending_cancel: Option<Pending>,
+    pub(crate) instances: Vec<(String, PathBuf)>,
+    pub(crate) editing: Option<String>,
+    pub(crate) banner_closed: bool,
+    pub(crate) history: Vec<transaction::Stored>,
+    pub(crate) catalog: crate::catalog::CatalogState,
 }
 
-fn ui_of(app: &App) -> AppWindow {
+pub(crate) fn ui_of(app: &App) -> AppWindow {
     app.ui.upgrade().expect("окно")
 }
 
 impl App {
-    fn personal(&self) -> Personal {
+    pub(crate) fn personal(&self) -> Personal {
         let profile = self.config.profile();
         Personal {
             pinned: profile.pinned.keys().cloned().collect(),
@@ -135,6 +137,15 @@ impl App {
     }
 
     /// Папка текущего типа контента (у датапаков — в последнем сыгранном мире).
+    pub(crate) fn content_dir_for(&self, content: Content) -> Option<PathBuf> {
+        let game = self.game_dir();
+        if self.config.profile().mods_path.is_empty() {
+            return None;
+        }
+        let world = if content.per_world() { content::pick_world(&game, None) } else { None };
+        content.path(&game, world.as_deref())
+    }
+
     fn content_dir(&self) -> Option<PathBuf> {
         let game = self.game_dir();
         if self.config.profile().mods_path.is_empty() {
@@ -331,6 +342,7 @@ impl App {
     pub fn icon_ready(&mut self, project_id: String, image: Option<Image>) {
         let Some(image) = image else { return };
         self.icons.insert(project_id.clone(), image.clone());
+        self.catalog_icon_ready(&project_id, &image);
         let files: HashSet<&str> = self
             .entries
             .iter()
@@ -468,7 +480,7 @@ impl App {
         self.check();
     }
 
-    fn forget_results(&mut self) {
+    pub(crate) fn forget_results(&mut self) {
         let name = self.config.current_profile.clone();
         self.results.retain(|(p, _), _| *p != name);
         self.checked_at.retain(|(p, _)| *p != name);
@@ -820,7 +832,8 @@ impl App {
 
     // ------------------------------------------------------------------ Подтверждение
 
-    fn confirm(&mut self, title: &str, text: &str, ok: &str, danger: bool, action: impl FnOnce(&mut App) + 'static) {
+    pub(crate) fn confirm(&mut self, title: &str, text: &str, ok: &str, danger: bool, action: impl FnOnce(&mut App) + 'static) {
+        self.pending_cancel = None;
         self.pending = Some(Box::new(action));
         let ui = ui_of(self);
         ui.set_confirm_title(title.into());
@@ -830,12 +843,27 @@ impl App {
         ui.set_confirm_visible(true);
     }
 
+    /// Подтверждение с действием на «Отмену».
+    pub(crate) fn confirm_or(
+        &mut self,
+        title: &str,
+        text: &str,
+        ok: &str,
+        action: impl FnOnce(&mut App) + 'static,
+        on_cancel: impl FnOnce(&mut App) + 'static,
+    ) {
+        self.confirm(title, text, ok, false, action);
+        self.pending_cancel = Some(Box::new(on_cancel));
+    }
+
     pub fn confirm_answer(&mut self, ok: bool) {
         ui_of(self).set_confirm_visible(false);
-        if let Some(action) = self.pending.take() {
-            if ok {
-                defer(action);
-            }
+        let action = self.pending.take();
+        let on_cancel = self.pending_cancel.take();
+        match (ok, action, on_cancel) {
+            (true, Some(action), _) => defer(action),
+            (false, _, Some(on_cancel)) => defer(on_cancel),
+            _ => {}
         }
     }
 
@@ -1067,6 +1095,7 @@ impl App {
         let ui = ui_of(self);
         ui.set_page(page);
         match page {
+            1 => self.open_catalog(),
             2 => self.refresh_history(),
             5 => self.load_settings_page(),
             _ => {}
@@ -1194,10 +1223,12 @@ pub fn init(ui: &AppWindow) {
         log,
         toasts,
         pending: None,
+        pending_cancel: None,
         instances: Vec::new(),
         editing: None,
         banner_closed: false,
         history: Vec::new(),
+        catalog: crate::catalog::CatalogState::new(),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1282,6 +1313,7 @@ pub fn init(ui: &AppWindow) {
     ui.on_confirm_ok_clicked(|| { with_app(|a| a.confirm_answer(true)); });
     ui.on_confirm_cancel(|| { with_app(|a| a.confirm_answer(false)); });
 
+    crate::catalog::connect(ui);
     with_app(|a| {
         a.apply_theme();
         a.log(&format!("Minecraft Mod Updater {} (alpha) запущен", mmu_core::VERSION));

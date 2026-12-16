@@ -80,6 +80,82 @@ pub struct Project {
     pub server_side: String,
     #[serde(default)]
     pub categories: Vec<String>,
+    #[serde(default)]
+    pub loaders: Vec<String>,
+    #[serde(default)]
+    pub project_type: String,
+}
+
+/// Результат поиска в каталоге (GET /search).
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct SearchHit {
+    pub project_id: String,
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub author: String,
+    pub icon_url: Option<String>,
+    #[serde(default)]
+    pub downloads: u64,
+    #[serde(default)]
+    pub follows: u64,
+    #[serde(default)]
+    pub date_modified: String,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub display_categories: Vec<String>,
+    #[serde(default)]
+    pub client_side: String,
+    #[serde(default)]
+    pub server_side: String,
+    #[serde(default)]
+    pub project_type: String,
+    #[serde(default)]
+    pub versions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
+pub struct SearchResult {
+    #[serde(default)]
+    pub hits: Vec<SearchHit>,
+    #[serde(default)]
+    pub total_hits: u64,
+    #[serde(default)]
+    pub offset: u64,
+}
+
+/// Параметры поиска.
+#[derive(Debug, Clone, Default)]
+pub struct SearchQuery<'a> {
+    pub query: &'a str,
+    pub project_type: &'a str,
+    pub game_version: Option<&'a str>,
+    pub loaders: Vec<&'a str>,
+    pub categories: Vec<&'a str>,
+    /// relevance, downloads, follows, newest, updated
+    pub index: &'a str,
+    pub offset: u64,
+    pub limit: u64,
+}
+
+/// Facets поиска: внутри списка — «или», между списками — «и».
+pub fn search_facets(q: &SearchQuery) -> String {
+    let mut facets: Vec<Vec<String>> = vec![vec![format!("project_type:{}", q.project_type)]];
+    if let Some(game) = q.game_version.filter(|g| !g.is_empty()) {
+        facets.push(vec![format!("versions:{game}")]);
+    }
+    if !q.loaders.is_empty() {
+        facets.push(q.loaders.iter().map(|l| format!("categories:{l}")).collect());
+    }
+    for c in &q.categories {
+        facets.push(vec![format!("categories:{c}")]);
+    }
+    serde_json::to_string(&facets).unwrap()
 }
 
 /// Действительно ли `candidate` новее `current`. Сравнение по id и дате публикации: простое «номера разные»
@@ -174,6 +250,36 @@ impl Client {
             out.extend(part);
         }
         Ok(out)
+    }
+
+    /// Поиск в каталоге (GET /search).
+    pub fn search(&self, q: &SearchQuery) -> Result<SearchResult> {
+        let facets = search_facets(q);
+        let index = if ["relevance", "downloads", "follows", "newest", "updated"].contains(&q.index) { q.index } else { "relevance" };
+        let offset = q.offset.to_string();
+        let limit = q.limit.clamp(1, 100).to_string();
+        self.get("/search", &[("query", q.query), ("facets", &facets), ("index", index), ("offset", &offset), ("limit", &limit)])
+    }
+
+    /// Версии проекта для игры и загрузчиков, новые первыми (GET /project/{id}/version).
+    pub fn project_versions(&self, project_id: &str, game_version: &str, loaders: &[&str]) -> Result<Vec<Version>> {
+        let games = serde_json::to_string(&[game_version])?;
+        let loaders_json = serde_json::to_string(loaders)?;
+        let mut query: Vec<(&str, &str)> = vec![("game_versions", &games)];
+        if !loaders.is_empty() {
+            query.push(("loaders", &loaders_json));
+        }
+        self.get(&format!("/project/{project_id}/version"), &query)
+    }
+
+    /// Категории каталога (GET /tag/category): name, project_type, header.
+    pub fn categories(&self) -> Result<Vec<serde_json::Value>> {
+        self.get("/tag/category", &[])
+    }
+
+    /// Полные сведения о проекте (GET /project/{id}): описание, галерея, ссылки.
+    pub fn project(&self, project_id: &str) -> Result<serde_json::Value> {
+        self.get(&format!("/project/{project_id}"), &[])
     }
 
     /// Сведения о проектах (GET /projects?ids=[...]). Ключ — id проекта.

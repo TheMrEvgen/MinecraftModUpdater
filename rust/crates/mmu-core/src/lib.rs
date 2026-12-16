@@ -14,6 +14,7 @@
 //! - [`ops`] — выключение, удаление, иконки
 //! - [`view`] — `view_model.py` (группы, фильтры, метки, поиск, сортировка)
 
+pub mod catalog;
 pub mod config;
 pub mod content;
 pub mod detect;
