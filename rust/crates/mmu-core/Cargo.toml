@@ -9,6 +9,7 @@ license.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+indexmap = { version = "2", features = ["serde"] }
 toml = "0.8"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 sha1 = "0.10"
@@ -16,7 +17,7 @@ sha2 = "0.10"
 hex = "0.4"
 ureq = { version = "2", features = ["json"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
-chrono ={ version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [dev-dependencies]
 tempfile = "3"

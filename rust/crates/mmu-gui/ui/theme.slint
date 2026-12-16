@@ -1,0 +1,39 @@
+// Дизайн-токены — те же цвета, что у Python-версии (theme.py).
+
+export global Theme {
+    in-out property <bool> dark: true;
+
+    out property <color> bg: dark ? #0f1115 : #f5f6f8;
+    out property <color> sidebar: dark ? #0b0d11 : #eceef2;
+    out property <color> surface: dark ? #161920 : #ffffff;
+    out property <color> surface2: dark ? #1d212a : #f1f3f6;
+    out property <color> surface3: dark ? #262b36 : #e5e8ee;
+    out property <color> border: dark ? #252a35 : #e3e6ec;
+    out property <color> border-strong: dark ? #323846 : #d3d7df;
+    out property <color> text: dark ? #e9ecf2 : #141821;
+    out property <color> text-muted: dark ? #8f97ab : #5c6477;
+    out property <color> text-faint: dark ? #5d6579 : #99a0b0;
+    out property <color> accent: dark ? #1bd96a : #0ea65a;
+    out property <color> accent-hover: dark ? #3ae583 : #12b866;
+    out property <color> accent-pressed: dark ? #14b558 : #0b8a4b;
+    out property <color> accent-text: dark ? #03160b : #ffffff;
+    out property <color> info: dark ? #5aa2ff : #2f6fdf;
+    out property <color> warning: dark ? #f5a524 : #c27400;
+    out property <color> danger: dark ? #f25f5c : #d63b3b;
+    out property <color> success: dark ? #1bd96a : #0ea65a;
+    out property <color> selection: dark ? #18241e : #e3f5eb;
+
+    out property <length> radius: 8px;
+    out property <length> radius-lg: 12px;
+
+    // Роли из view.rs (Tone): 0 muted, 1 accent, 2 warning, 3 danger, 4 faint, 5 info, 6 success
+    public pure function tone(t: int) -> color {
+        if (t == 1) { return accent; }
+        if (t == 2) { return warning; }
+        if (t == 3) { return danger; }
+        if (t == 4) { return text-faint; }
+        if (t == 5) { return info; }
+        if (t == 6) { return success; }
+        return text-muted;
+    }
+}

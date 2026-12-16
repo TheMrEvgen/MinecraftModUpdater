@@ -71,6 +71,8 @@ pub struct Project {
     pub slug: String,
     #[serde(default)]
     pub title: String,
+    #[serde(default)]
+    pub description: String,
     pub icon_url: Option<String>,
     #[serde(default)]
     pub client_side: String,

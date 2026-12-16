@@ -216,19 +216,14 @@ mod tests {
             path,
             name: "Test".into(),
             local_version: "1".into(),
-            disabled: false,
-            sha1: String::new(),
             project_id: Some("p".into()),
-            icon_url: None,
-            installed: None,
             latest: Some(Version {
                 version_number: "2".into(),
                 files: vec![VersionFile { filename: new_name.into(), url: "http://127.0.0.1:9/x".into(), ..Default::default() }],
                 ..Default::default()
             }),
             status: Status::UpdateAvailable,
-            reason: None,
-            duplicate_of: None,
+            ..Default::default()
         }
     }
 

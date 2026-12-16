@@ -9,16 +9,26 @@
 //!   поэтому Python-версия видит и откатывает изменения, сделанные Rust-версией, и наоборот
 //! - [`install`] — `updater.install_mod`, `mod_updater_logic.download_file`
 //! - [`detect`] — `game_detection` (версия игры и загрузчик по папке)
+//! - [`config`] — `config.py` (настройки и сборки, тот же формат)
+//! - [`content`] — `content.py` (моды, шейдеры, ресурспаки, датапаки)
+//! - [`ops`] — выключение, удаление, иконки
+//! - [`view`] — `view_model.py` (группы, фильтры, метки, поиск, сортировка)
 
+pub mod config;
+pub mod content;
 pub mod detect;
 pub mod hash;
 pub mod install;
 pub mod jar;
+pub mod launch;
 pub mod model;
 pub mod modrinth;
+pub mod ops;
 pub mod scan;
 pub mod transaction;
+pub mod view;
 
+pub use content::Content;
 pub use model::{Channel, Loader, ModEntry, Status};
 
 /// Версия программы (общая для ядра, консольной версии и окон).

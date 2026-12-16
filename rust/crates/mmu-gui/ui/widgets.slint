@@ -1,0 +1,266 @@
+// Свои элементы в стиле Python-версии: кнопки, вкладки, чипы, карточки-фильтры, пункты меню.
+
+import { Theme } from "theme.slint";
+
+export component Icon inherits Image {
+    in property <color> tint: Theme.text;
+    width: 16px;
+    height: 16px;
+    colorize: tint;
+    image-fit: contain;
+}
+
+// kind: 0 — обычная, 1 — главная (зелёная), 2 — без рамки, 3 — опасная, 4 — зелёная рамка
+export component Btn inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <int> kind: 0;
+    in property <bool> enabled: true;
+    in property <string> tooltip;
+    in property <bool> icon-only: false;
+    callback clicked();
+
+    property <color> fg: !enabled ? Theme.text-faint
+        : kind == 1 ? Theme.accent-text
+        : kind == 3 ? Theme.danger
+        : kind == 4 ? Theme.accent
+        : Theme.text;
+
+    height: 36px;
+    min-width: icon-only ? 36px : 0;
+    border-radius: Theme.radius;
+    background: !enabled ? (kind == 1 ? Theme.surface3 : transparent)
+        : kind == 1 ? (touch.pressed ? Theme.accent-pressed : touch.has-hover ? Theme.accent-hover : Theme.accent)
+        : kind == 2 ? (touch.has-hover ? Theme.surface2 : transparent)
+        : kind == 4 ? (touch.has-hover ? Theme.selection : Theme.accent.transparentize(92%))
+        : (touch.pressed ? Theme.surface3 : touch.has-hover ? Theme.surface2 : Theme.surface);
+    border-width: kind == 2 || kind == 1 ? 0 : 1px;
+    border-color: kind == 3 ? Theme.danger.transparentize(40%) : kind == 4 ? Theme.accent.transparentize(50%) : Theme.border-strong;
+
+    HorizontalLayout {
+        padding-left: icon-only ? 0 : 14px;
+        padding-right: icon-only ? 0 : 14px;
+        spacing: 6px;
+        alignment: center;
+        if has-icon: Icon { source: root.icon; tint: root.fg; y: (parent.height - self.height) / 2; }
+        if !icon-only: Text {
+            text: root.text;
+            color: root.fg;
+            font-weight: kind == 1 ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Вкладка контента (Моды / Шейдеры / …)
+export component TabBtn inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> active;
+    callback clicked();
+    height: 34px;
+    border-radius: Theme.radius;
+    background: active ? Theme.accent.transparentize(88%) : touch.has-hover ? Theme.surface2 : Theme.surface;
+    border-width: 1px;
+    border-color: active ? Theme.accent.transparentize(50%) : Theme.border;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        Icon { source: root.icon; tint: active ? Theme.accent : Theme.text-muted; y: (parent.height - self.height) / 2; }
+        Text { text: root.text; color: active ? Theme.accent : Theme.text; vertical-alignment: center; font-weight: 500; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Небольшой чип: «Minecraft 1.21.11», «Fabric»
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> dropdown: false;
+    in property <bool> clickable: dropdown;
+    callback clicked();
+    height: 28px;
+    border-radius: 14px;
+    background: touch.has-hover && clickable ? Theme.surface3 : Theme.surface2;
+    border-width: 1px;
+    border-color: Theme.border;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        Text { text: root.text; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+        if dropdown: Icon { source: @image-url("icons/chevron_down.svg"); width: 13px; height: 13px; tint: Theme.text-muted; y: (parent.height - self.height) / 2; }
+    }
+    touch := TouchArea { enabled: root.clickable; mouse-cursor: root.clickable ? pointer : default; clicked => { root.clicked(); } }
+}
+
+// Карточка-фильтр: «52 Все моды»
+export component FilterCard inherits Rectangle {
+    in property <int> count;
+    in property <string> title;
+    in property <bool> active;
+    in property <color> count-color: Theme.text;
+    callback clicked();
+    height: 38px;
+    border-radius: 19px;
+    background: active ? Theme.accent.transparentize(90%) : touch.has-hover ? Theme.surface2 : Theme.surface;
+    border-width: 1px;
+    border-color: active ? Theme.accent.transparentize(40%) : Theme.border;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        Text { text: root.count; color: root.count-color; font-weight: 700; vertical-alignment: center; }
+        Text { text: root.title; color: Theme.text; vertical-alignment: center; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Пункт навигации в боковой панели
+export component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> active;
+    in property <bool> collapsed: false;
+    callback clicked();
+    height: 38px;
+    border-radius: Theme.radius;
+    background: active ? Theme.accent.transparentize(88%) : touch.has-hover ? Theme.surface2 : transparent;
+    HorizontalLayout {
+        padding-left: collapsed ? 0 : 12px;
+        alignment: collapsed ? center : start;
+        spacing: 12px;
+        Icon { source: root.icon; width: 18px; height: 18px; tint: active ? Theme.accent : Theme.text-muted; y: (parent.height - self.height) / 2; }
+        if !collapsed: Text { text: root.text; color: active ? Theme.accent : Theme.text; vertical-alignment: center; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Статус мода: точка + подпись на подложке
+export component StatusPill inherits Rectangle {
+    in property <string> text;
+    in property <int> tone;
+    property <color> c: Theme.tone(tone);
+    height: 22px;
+    width: label.preferred-width + 26px;
+    border-radius: 11px;
+    background: c.transparentize(tone == 0 || tone == 4 ? 85% : 86%);
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 9px;
+        spacing: 5px;
+        Rectangle { width: 6px; height: 6px; border-radius: 3px; background: root.c; y: (parent.height - self.height) / 2; }
+        label := Text { text: root.text; color: root.c; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+    }
+}
+
+// Квадратный флажок
+export component Check inherits Rectangle {
+    in-out property <bool> checked;
+    callback toggled(bool);
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border-width: checked ? 0 : 1.5px;
+    border-color: touch.has-hover ? Theme.text-muted : Theme.border-strong;
+    background: checked ? Theme.accent : transparent;
+    if checked: Icon { source: @image-url("icons/check.svg"); width: 13px; height: 13px; tint: Theme.accent-text; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.checked = !root.checked; root.toggled(root.checked); }
+    }
+}
+
+// Пункт выпадающего меню
+export component MenuRow inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 34px;
+    border-radius: 6px;
+    background: touch.has-hover && enabled ? Theme.surface3 : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 14px;
+        spacing: 10px;
+        if has-icon: Icon {
+            source: root.icon;
+            tint: !enabled ? Theme.text-faint : danger ? Theme.danger : Theme.text-muted;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            color: !enabled ? Theme.text-faint : danger ? Theme.danger : Theme.text;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+export component Card inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: Theme.border;
+}
+
+export component SectionTitle inherits Text {
+    color: Theme.text-muted;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+
+// Однострочное поле ввода в стиле темы
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <bool> enabled: true;
+    callback edited(string);
+    callback accepted(string);
+    forward-focus: input;
+    height: 38px;
+    border-radius: Theme.radius;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent.transparentize(30%) : Theme.border;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        if has-icon: Icon { source: root.icon; tint: Theme.text-faint; y: (parent.height - self.height) / 2; }
+        Rectangle {
+            horizontal-stretch: 1;
+            Text {
+                x: 0;
+                width: parent.width;
+                text: root.placeholder;
+                color: Theme.text-faint;
+                visible: root.text == "";
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            input := TextInput {
+                text <=> root.text;
+                color: Theme.text;
+                enabled: root.enabled;
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Theme.accent.transparentize(60%);
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+            }
+        }
+    }
+}

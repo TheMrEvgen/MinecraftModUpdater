@@ -1,182 +1,732 @@
-import { Button, LineEdit, ComboBox, ListView, VerticalBox, HorizontalBox, Palette, Spinner } from "std-widgets.slint";
+import { ComboBox, ListView, ScrollView, Switch, Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon, Btn, NavItem, Card, SectionTitle, Field, MenuRow } from "widgets.slint";
+import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 
-// kind: 0 — актуально, 1 — есть обновление, 2 — не для этой версии, 3 — не найден, 4 — дубликат
-export struct ModRow {
+export { Theme, ModRow, DetailsData }
+
+export struct ProfileItem {
     name: string,
-    version: string,
-    new-version: string,
-    status: string,
-    kind: int,
-    note: string,
-    disabled: bool,
+    subtitle: string,
 }
 
-component StatusChip inherits Rectangle {
-    in property <string> text;
-    in property <int> kind;
-    border-radius: 4px;
-    height: 22px;
-    width: 150px;
-    background: kind == 1 ? #2563eb : kind == 0 ? #15803d : kind == 2 ? #b45309 : kind == 4 ? #b91c1c : #6b7280;
-    Text {
-        text: root.text;
-        color: white;
-        font-size: 12px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+export struct HistoryItem {
+    title: string,
+    subtitle: string,
+    details: string,
+}
+
+export struct ToastData {
+    text: string,
+    tone: int,
+}
+
+export struct ProfileForm {
+    name: string,
+    path: string,
+    game-version: string,
+    loader-index: int,
+    channel-index: int,
+    source: string,
+}
+
+component Sidebar inherits Rectangle {
+    in property <string> version;
+    in property <[ProfileItem]> profiles;
+    in property <int> current;
+    in property <int> page;
+    in-out property <bool> collapsed;
+    callback profile-chosen(int);
+    callback add-profile();
+    callback page-chosen(int);
+    callback profile-menu(int, string);
+
+    width: collapsed ? 72px : 250px;
+    background: Theme.sidebar;
+    animate width { duration: 150ms; easing: ease-out; }
+
+    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
+
+    VerticalLayout {
+        padding: 14px;
+        padding-top: 16px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            height: 44px;
+            Image { source: @image-url("icons/app.png"); width: 36px; height: 36px; y: 4px; }
+            if !root.collapsed: VerticalLayout {
+                alignment: center;
+                Text { text: "Mod Updater"; color: Theme.text; font-size: 17px; font-weight: 700; }
+                Text { text: "ВЕРСИЯ " + root.version.to-uppercase(); color: Theme.text-faint; font-size: 10.5px; font-weight: 600; }
+            }
+            if !root.collapsed: Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                y: 9px;
+                border-radius: 6px;
+                background: col.has-hover ? Theme.surface2 : transparent;
+                Icon {
+                    source: root.collapsed ? @image-url("icons/chevron_right.svg") : @image-url("icons/chevron_left.svg");
+                    tint: Theme.text-muted;
+                }
+                col := TouchArea { mouse-cursor: pointer; clicked => { root.collapsed = !root.collapsed; } }
+            }
+        }
+
+        Rectangle { height: 16px; }
+        if !root.collapsed: HorizontalLayout {
+            padding-left: 6px;
+            SectionTitle { text: "СБОРКИ"; vertical-alignment: center; horizontal-stretch: 1; }
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: 6px;
+                background: add.has-hover ? Theme.surface2 : transparent;
+                Icon { source: @image-url("icons/plus.svg"); tint: Theme.text-muted; }
+                add := TouchArea { mouse-cursor: pointer; clicked => { root.add-profile(); } }
+            }
+        }
+
+        Flickable {
+            vertical-stretch: 1;
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                spacing: 4px;
+                alignment: start;
+                for p[i] in root.profiles: Rectangle {
+                    height: root.collapsed ? 40px : 52px;
+                    border-radius: Theme.radius;
+                    background: i == root.current ? Theme.accent.transparentize(90%) : pt.has-hover ? Theme.surface2 : transparent;
+                    ContextMenuArea {
+                        Menu {
+                            MenuItem { title: "Изменить…"; activated => { root.profile-menu(i, "edit"); } }
+                            MenuItem { title: "Открыть папку"; activated => { root.profile-menu(i, "folder"); } }
+                            MenuItem { title: "Играть"; activated => { root.profile-menu(i, "play"); } }
+                            MenuSeparator { }
+                            MenuItem { title: "Удалить из списка"; activated => { root.profile-menu(i, "remove"); } }
+                        }
+                        pt := TouchArea { mouse-cursor: pointer; clicked => { root.profile-chosen(i); } }
+                        HorizontalLayout {
+                            padding-left: root.collapsed ? 0 : 12px;
+                            padding-right: 8px;
+                            spacing: 10px;
+                            alignment: root.collapsed ? center : start;
+                            Rectangle {
+                                width: 7px;
+                                height: 7px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 4px;
+                                background: i == root.current ? Theme.accent : Theme.text-faint.transparentize(40%);
+                            }
+                            if root.collapsed: Text { text: p.name.character-count > 0 ? p.name : "?"; color: Theme.text; width: 0; }
+                            if !root.collapsed: VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text { text: p.name; color: i == root.current ? Theme.accent : Theme.text; font-weight: 600; overflow: elide; }
+                                Text { text: p.subtitle; color: Theme.text-faint; font-size: 11.5px; overflow: elide; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        NavItem { text: "Моды"; icon: @image-url("icons/package.svg"); active: root.page == 0; collapsed: root.collapsed; clicked => { root.page-chosen(0); } }
+        NavItem { text: "Каталог"; icon: @image-url("icons/compass.svg"); active: root.page == 1; collapsed: root.collapsed; clicked => { root.page-chosen(1); } }
+        NavItem { text: "История"; icon: @image-url("icons/history.svg"); active: root.page == 2; collapsed: root.collapsed; clicked => { root.page-chosen(2); } }
+        NavItem { text: "Статистика"; icon: @image-url("icons/bar_chart.svg"); active: root.page == 3; collapsed: root.collapsed; clicked => { root.page-chosen(3); } }
+        NavItem { text: "Журнал"; icon: @image-url("icons/terminal.svg"); active: root.page == 4; collapsed: root.collapsed; clicked => { root.page-chosen(4); } }
+        NavItem { text: "Настройки"; icon: @image-url("icons/settings.svg"); active: root.page == 5; collapsed: root.collapsed; clicked => { root.page-chosen(5); } }
     }
 }
 
-export component AppWindow inherits Window {
-    title: "Minecraft Mod Updater — alpha";
-    preferred-width: 1000px;
-    preferred-height: 700px;
-    min-width: 760px;
-    min-height: 420px;
+component PageTitle inherits Text {
+    color: Theme.text;
+    font-size: 26px;
+    font-weight: 700;
+}
 
-    in property <[string]> instances;
-    in-out property <int> instance-index: -1;
-    in-out property <string> path;
-    in-out property <string> game-version;
-    in-out property <int> loader-index: 0;
-    in-out property <int> channel-index: 0;
-    in property <[ModRow]> mods;
-    in property <string> status-text: "Выберите сборку или папку игры и нажмите «Проверить».";
-    in property <string> summary;
-    in property <bool> busy;
-    in property <int> updates-count;
-    in property <bool> can-rollback;
-
-    callback instance-chosen(int);
-    callback browse();
-    callback path-accepted(string);
-    callback check();
-    callback update-all();
-    callback rollback();
-
-    VerticalBox {
-        HorizontalBox {
-            padding: 0;
-            Text { text: "Сборка Prism:"; vertical-alignment: center; }
-            ComboBox {
-                horizontal-stretch: 1;
-                model: root.instances;
-                current-index <=> root.instance-index;
-                enabled: !root.busy;
-                selected => { root.instance-chosen(self.current-index); }
-            }
+component HistoryPage inherits Rectangle {
+    in property <[HistoryItem]> items;
+    in property <string> folder;
+    callback rollback(int);
+    callback refresh();
+    background: Theme.bg;
+    VerticalLayout {
+        padding: 26px;
+        padding-top: 20px;
+        spacing: 14px;
+        HorizontalLayout {
+            PageTitle { text: "История"; horizontal-stretch: 1; }
+            Btn { has-icon: true; icon: @image-url("icons/refresh.svg"); text: "Обновить"; clicked => { root.refresh(); } }
         }
-        HorizontalBox {
-            padding: 0;
-            Text { text: "Папка:"; vertical-alignment: center; }
-            LineEdit {
-                horizontal-stretch: 1;
-                text <=> root.path;
-                placeholder-text: "Папка игры, экземпляра Prism или сама папка mods";
-                enabled: !root.busy;
-                accepted(text) => { root.path-accepted(text); }
-            }
-            Button { text: "Обзор…"; enabled: !root.busy; clicked => { root.browse(); } }
-        }
-        HorizontalBox {
-            padding: 0;
-            Text { text: "Игра:"; vertical-alignment: center; }
-            LineEdit { width: 110px; text <=> root.game-version; placeholder-text: "1.21.1"; enabled: !root.busy; }
-            Text { text: "Загрузчик:"; vertical-alignment: center; }
-            ComboBox {
-                width: 130px;
-                model: ["Fabric", "Quilt", "Forge", "NeoForge"];
-                current-index <=> root.loader-index;
-                enabled: !root.busy;
-            }
-            Text { text: "Канал:"; vertical-alignment: center; }
-            ComboBox {
-                width: 130px;
-                model: ["Релизы", "+ бета", "+ альфа"];
-                current-index <=> root.channel-index;
-                enabled: !root.busy;
-            }
-            Rectangle { horizontal-stretch: 1; }
-            Button {
-                text: "Проверить";
-                primary: true;
-                enabled: !root.busy && root.path != "";
-                clicked => { root.check(); }
-            }
-        }
-
-        Rectangle {
+        Text { text: "Операции с папкой " + root.folder + ". Каждую можно откатить: поставленные файлы удалятся, старые вернутся из бэкапа."; color: Theme.text-muted; wrap: word-wrap; }
+        Card {
             vertical-stretch: 1;
-            border-width: 1px;
-            border-color: Palette.border;
-            border-radius: 4px;
-            clip: true;
-
-            ListView {
-                for row[i] in root.mods: Rectangle {
-                    height: 46px;
-                    background: Math.mod(i, 2) == 0 ? transparent : Palette.alternate-background;
+            if root.items.length == 0: Text { text: "Изменений пока не было"; color: Theme.text-muted; horizontal-alignment: center; vertical-alignment: center; }
+            if root.items.length > 0: ListView {
+                for item[i] in root.items: Rectangle {
+                    height: 64px;
                     HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 10px;
+                        padding-left: 18px;
+                        padding-right: 14px;
                         spacing: 12px;
-                        StatusChip { y: (parent.height - self.height) / 2; text: row.status; kind: row.kind; }
+                        Icon { source: @image-url("icons/history.svg"); tint: Theme.text-muted; width: 18px; height: 18px; y: (parent.height - self.height) / 2; }
                         VerticalLayout {
                             alignment: center;
                             horizontal-stretch: 1;
-                            Text {
-                                text: row.name + (row.disabled ? "  (выключен)" : "");
-                                font-weight: 600;
-                                overflow: elide;
-                                color: row.disabled ? Palette.foreground.transparentize(45%) : Palette.foreground;
-                            }
-                            Text {
-                                text: row.note;
-                                visible: row.note != "";
-                                font-size: 12px;
-                                overflow: elide;
-                                color: Palette.foreground.transparentize(35%);
-                            }
+                            Text { text: item.title; color: Theme.text; font-weight: 600; }
+                            Text { text: item.subtitle; color: Theme.text-muted; font-size: 12.5px; overflow: elide; }
                         }
-                        Text {
-                            width: 300px;
-                            vertical-alignment: center;
-                            horizontal-alignment: right;
-                            overflow: elide;
-                            text: row.new-version != "" ? row.version + "  →  " + row.new-version : row.version;
+                        Btn { y: 14px; has-icon: true; icon: @image-url("icons/undo.svg"); text: "Откатить"; clicked => { root.rollback(i); } }
+                    }
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                }
+            }
+        }
+    }
+}
+
+component LogPage inherits Rectangle {
+    in property <[string]> lines;
+    callback copy();
+    callback open-folder();
+    background: Theme.bg;
+    VerticalLayout {
+        padding: 26px;
+        padding-top: 20px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 8px;
+            PageTitle { text: "Журнал"; horizontal-stretch: 1; }
+            Btn { has-icon: true; icon: @image-url("icons/copy.svg"); text: "Копировать"; clicked => { root.copy(); } }
+            Btn { has-icon: true; icon: @image-url("icons/folder.svg"); text: "Папка программы"; clicked => { root.open-folder(); } }
+        }
+        Card {
+            vertical-stretch: 1;
+            ListView {
+                for line in root.lines: Text {
+                    x: 14px;
+                    width: parent.width - 28px;
+                    text: line;
+                    color: Theme.text-muted;
+                    font-family: "Consolas";
+                    font-size: 12.5px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
+component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    min-height: 56px;
+    HorizontalLayout {
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text { text: root.title; color: Theme.text; }
+            if root.hint != "": Text { text: root.hint; color: Theme.text-muted; font-size: 12.5px; wrap: word-wrap; }
+        }
+        Switch { checked <=> root.checked; toggled => { root.toggled(self.checked); } }
+    }
+}
+
+component SettingsPage inherits Rectangle {
+    in-out property <int> theme-index;
+    in-out property <bool> auto-check;
+    in-out property <bool> group-by-status;
+    in-out property <bool> details-on-select;
+    in-out property <int> parallel-index;
+    in property <string> version;
+    in property <string> data-dir;
+    callback theme-chosen(int);
+    callback setting-toggled(string, bool);
+    callback parallel-chosen(int);
+    callback open-data-dir();
+    callback open-url(string);
+    background: Theme.bg;
+    ScrollView {
+        VerticalLayout {
+            padding: 26px;
+            padding-top: 20px;
+            spacing: 16px;
+            alignment: start;
+            PageTitle { text: "Настройки"; }
+
+            Card {
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 6px;
+                    SectionTitle { text: "ОФОРМЛЕНИЕ"; }
+                    HorizontalLayout {
+                        min-height: 52px;
+                        Text { text: "Тема"; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                        ComboBox {
+                            width: 220px;
+                            model: ["Как в системе", "Тёмная", "Светлая"];
+                            current-index <=> root.theme-index;
+                            selected => { root.theme-chosen(self.current-index); }
                         }
                     }
                 }
             }
 
-            if root.mods.length == 0: Text {
-                text: root.busy ? "" : "Список пуст";
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                color: Palette.foreground.transparentize(50%);
+            Card {
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 2px;
+                    SectionTitle { text: "ПРОВЕРКА И СПИСОК"; }
+                    SettingRow {
+                        title: "Проверять обновления при открытии сборки";
+                        checked <=> root.auto-check;
+                        toggled(v) => { root.setting-toggled("auto_check", v); }
+                    }
+                    SettingRow {
+                        title: "Заголовки групп в списке";
+                        hint: "«Обновления», «Актуальные»… при сортировке «Сначала важное»";
+                        checked <=> root.group-by-status;
+                        toggled(v) => { root.setting-toggled("group_by_status", v); }
+                    }
+                    SettingRow {
+                        title: "Открывать панель мода при выборе строки";
+                        checked <=> root.details-on-select;
+                        toggled(v) => { root.setting-toggled("details_on_select", v); }
+                    }
+                    HorizontalLayout {
+                        min-height: 52px;
+                        Text { text: "Скачивать одновременно"; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                        ComboBox {
+                            width: 220px;
+                            model: ["1 файл", "2 файла", "3 файла", "4 файла", "6 файлов", "8 файлов"];
+                            current-index <=> root.parallel-index;
+                            selected => { root.parallel-chosen(self.current-index); }
+                        }
+                    }
+                }
+            }
+
+            Card {
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 10px;
+                    SectionTitle { text: "О ПРОГРАММЕ"; }
+                    Text { text: "Minecraft Mod Updater " + root.version + " — Rust-версия (alpha)"; color: Theme.text; }
+                    Text {
+                        text: "Настройки alpha хранятся отдельно от основной версии: " + root.data-dir + ". При первом запуске в них скопированы сборки и настройки Python-версии.";
+                        color: Theme.text-muted;
+                        wrap: word-wrap;
+                        font-size: 13px;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Btn { has-icon: true; icon: @image-url("icons/folder.svg"); text: "Папка данных"; clicked => { root.open-data-dir(); } }
+                        Btn { has-icon: true; icon: @image-url("icons/globe.svg"); text: "Страница на GitHub"; clicked => { root.open-url("https://github.com/TheMrEvgen/MinecraftModUpdater"); } }
+                    }
+                }
             }
         }
+    }
+}
 
-        HorizontalBox {
-            padding: 0;
-            if root.busy: Spinner { width: 20px; height: 20px; indeterminate: true; }
+component PlaceholderPage inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    background: Theme.bg;
+    VerticalLayout {
+        padding: 26px;
+        padding-top: 20px;
+        spacing: 14px;
+        PageTitle { text: root.title; }
+        Card {
+            vertical-stretch: 1;
             VerticalLayout {
                 alignment: center;
-                horizontal-stretch: 1;
-                Text { text: root.status-text; overflow: elide; }
-                Text { text: root.summary; visible: root.summary != ""; font-size: 12px; color: Palette.foreground.transparentize(35%); }
-            }
-            Button {
-                text: "Откатить последнее";
-                enabled: !root.busy && root.can-rollback;
-                clicked => { root.rollback(); }
-            }
-            Button {
-                text: root.updates-count > 0 ? "Обновить всё (" + root.updates-count + ")" : "Обновить всё";
-                primary: true;
-                enabled: !root.busy && root.updates-count > 0;
-                clicked => { root.update-all(); }
+                spacing: 8px;
+                Icon { source: @image-url("icons/sparkles.svg"); width: 36px; height: 36px; tint: Theme.text-faint; x: (parent.width - self.width) / 2; }
+                Text { text: "Раздел переносится из Python-версии"; color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
+                Text { text: root.text; color: Theme.text-muted; horizontal-alignment: center; wrap: word-wrap; }
             }
         }
+    }
+}
+
+// Окно поверх затемнения
+component Overlay inherits Rectangle {
+    background: #00000099;
+    TouchArea { }
+}
+
+component ProfileDialog inherits Overlay {
+    in property <bool> editing;
+    in-out property <ProfileForm> form;
+    in property <[string]> instances;
+    in property <string> error;
+    callback browse();
+    callback detect();
+    callback instance-chosen(int);
+    callback save(ProfileForm);
+    callback remove();
+    callback cancel();
+
+    Card {
+        width: 520px;
+        height: layout.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        layout := VerticalLayout {
+            padding: 22px;
+            spacing: 12px;
+            Text { text: root.editing ? "Сборка" : "Новая сборка"; color: Theme.text; font-size: 20px; font-weight: 700; }
+            if !root.editing && root.instances.length > 0: VerticalLayout {
+                spacing: 6px;
+                Text { text: "Взять из Prism Launcher"; color: Theme.text-muted; font-size: 13px; }
+                ComboBox { model: root.instances; current-index: -1; selected => { root.instance-chosen(self.current-index); } }
+            }
+            Text { text: "Название"; color: Theme.text-muted; font-size: 13px; }
+            name := Field { text: root.form.name; placeholder: "Например, Выживание 1.21"; }
+            Text { text: "Папка игры (в ней mods)"; color: Theme.text-muted; font-size: 13px; }
+            HorizontalLayout {
+                spacing: 8px;
+                path := Field { horizontal-stretch: 1; text: root.form.path; placeholder: "Папка игры или экземпляра Prism"; accepted => { root.form.path = self.text; root.detect(); } }
+                Btn { text: "Обзор…"; clicked => { root.form.path = path.text; root.browse(); } }
+                Btn { text: "Определить"; clicked => { root.form.path = path.text; root.detect(); } }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    spacing: 6px;
+                    Text { text: "Версия игры"; color: Theme.text-muted; font-size: 13px; }
+                    game := Field { text: root.form.game-version; placeholder: "1.21.11"; }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    Text { text: "Загрузчик"; color: Theme.text-muted; font-size: 13px; }
+                    loader := ComboBox { model: ["Fabric", "Quilt", "Forge", "NeoForge"]; current-index: root.form.loader-index; }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    Text { text: "Канал"; color: Theme.text-muted; font-size: 13px; }
+                    channel := ComboBox { model: ["Только релизы", "Релизы и бета", "Все версии"]; current-index: root.form.channel-index; }
+                }
+            }
+            if root.error != "": Text { text: root.error; color: Theme.danger; wrap: word-wrap; font-size: 13px; }
+            HorizontalLayout {
+                spacing: 8px;
+                padding-top: 8px;
+                if root.editing: Btn { kind: 3; text: "Удалить из списка"; clicked => { root.remove(); } }
+                Rectangle { horizontal-stretch: 1; }
+                Btn { text: "Отмена"; clicked => { root.cancel(); } }
+                Btn {
+                    kind: 1;
+                    text: "Сохранить";
+                    clicked => {
+                        root.save({
+                            name: name.text, path: path.text, game-version: game.text,
+                            loader-index: loader.current-index, channel-index: channel.current-index, source: root.form.source,
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ConfirmDialog inherits Overlay {
+    in property <string> title;
+    in property <string> text;
+    in property <string> ok-text: "OK";
+    in property <bool> danger;
+    callback ok();
+    callback cancel();
+    Card {
+        width: 460px;
+        height: layout.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        layout := VerticalLayout {
+            padding: 22px;
+            spacing: 12px;
+            Text { text: root.title; color: Theme.text; font-size: 19px; font-weight: 700; wrap: word-wrap; }
+            Text { text: root.text; color: Theme.text-muted; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                padding-top: 8px;
+                alignment: end;
+                Btn { text: "Отмена"; clicked => { root.cancel(); } }
+                Btn { kind: root.danger ? 3 : 1; text: root.ok-text; clicked => { root.ok(); } }
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Minecraft Mod Updater — alpha";
+    icon: @image-url("icons/app.png");
+    preferred-width: 1400px;
+    preferred-height: 860px;
+    min-width: 1000px;
+    min-height: 600px;
+    background: Theme.bg;
+    default-font-family: "Segoe UI";
+    default-font-size: 14px;
+
+    in property <string> version;
+    in-out property <bool> dark <=> Theme.dark;
+    in property <[ProfileItem]> profiles;
+    in property <int> current-profile;
+    in-out property <int> page: 0;
+    in-out property <bool> sidebar-collapsed;
+
+    // Страница «Моды»
+    in property <string> profile-name;
+    in property <string> game-version;
+    in property <string> loader-title;
+    in property <int> channel-index;
+    in property <string> path;
+    in property <string> files-info;
+    in property <int> content-index;
+    in property <[ModRow]> rows;
+    in property <[int]> counts: [0, 0, 0, 0, 0];
+    in property <int> category;
+    in property <[string]> tags: ["Все метки"];
+    in-out property <int> tag-index;
+    in-out property <int> sort-index;
+    in-out property <string> query;
+    in property <bool> busy;
+    in property <float> progress: -1;
+    in property <string> status-text;
+    in property <int> updates-count;
+    in property <int> checked-count;
+    in property <bool> all-checked;
+    in property <bool> details-visible;
+    in property <DetailsData> details;
+    in property <bool> has-folder;
+    in property <bool> can-rollback;
+    in property <string> empty-title;
+    in property <string> empty-text;
+    in property <string> banner;
+    in property <int> banner-tone: 2;
+
+    // Остальные страницы
+    in property <[HistoryItem]> history;
+    in property <[string]> log-lines;
+    in-out property <int> theme-index;
+    in-out property <bool> auto-check;
+    in-out property <bool> group-by-status;
+    in-out property <bool> details-on-select;
+    in-out property <int> parallel-index;
+    in property <string> data-dir;
+
+    // Диалоги и уведомления
+    in property <bool> profile-dialog;
+    in property <bool> profile-editing;
+    in-out property <ProfileForm> profile-form;
+    in property <[string]> instances;
+    in property <string> profile-error;
+    in property <bool> confirm-visible;
+    in property <string> confirm-title;
+    in property <string> confirm-text;
+    in property <string> confirm-ok: "OK";
+    in property <bool> confirm-danger;
+    in property <[ToastData]> toasts;
+
+    callback profile-chosen(int);
+    callback add-profile();
+    callback page-chosen(int);
+    callback profile-menu(int, string);
+    callback edit-profile();
+    callback play();
+    callback check();
+    callback update-all();
+    callback cancel();
+    callback content-chosen(int);
+    callback channel-chosen(int);
+    callback open-folder();
+    callback category-chosen(int);
+    callback query-changed(string);
+    callback tag-chosen(int);
+    callback sort-chosen(int);
+    callback check-all(bool);
+    callback row-clicked(string);
+    callback row-toggled(string, bool);
+    callback row-update(string);
+    callback row-action(string, string);
+    callback details-close();
+    callback details-action(string);
+    callback note-edited(string);
+    callback bulk(string);
+    callback more(string);
+    callback close-banner();
+    callback history-rollback(int);
+    callback history-refresh();
+    callback log-copy();
+    callback open-data-dir();
+    callback open-url(string);
+    callback theme-chosen(int);
+    callback setting-toggled(string, bool);
+    callback parallel-chosen(int);
+    callback profile-browse();
+    callback profile-detect();
+    callback profile-instance(int);
+    callback profile-save(ProfileForm);
+    callback profile-remove();
+    callback profile-cancel();
+    callback confirm-ok-clicked();
+    callback confirm-cancel();
+
+    init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+    changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+
+    HorizontalLayout {
+        Sidebar {
+            version: root.version;
+            profiles: root.profiles;
+            current: root.current-profile;
+            page: root.page;
+            collapsed <=> root.sidebar-collapsed;
+            profile-chosen(i) => { root.profile-chosen(i); }
+            add-profile => { root.add-profile(); }
+            page-chosen(p) => { root.page-chosen(p); }
+            profile-menu(i, a) => { root.profile-menu(i, a); }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            if root.page == 0: ModsPage {
+                profile-name: root.profile-name;
+                game-version: root.game-version;
+                loader-title: root.loader-title;
+                channel-index: root.channel-index;
+                path: root.path;
+                files-info: root.files-info;
+                content-index: root.content-index;
+                rows: root.rows;
+                counts: root.counts;
+                category: root.category;
+                tags: root.tags;
+                tag-index <=> root.tag-index;
+                sort-index <=> root.sort-index;
+                query <=> root.query;
+                busy: root.busy;
+                progress: root.progress;
+                status-text: root.status-text;
+                updates-count: root.updates-count;
+                checked-count: root.checked-count;
+                all-checked: root.all-checked;
+                details-visible: root.details-visible;
+                details: root.details;
+                has-folder: root.has-folder;
+                can-rollback: root.can-rollback;
+                empty-title: root.empty-title;
+                empty-text: root.empty-text;
+                banner: root.banner;
+                banner-tone: root.banner-tone;
+                edit-profile => { root.edit-profile(); }
+                play => { root.play(); }
+                check => { root.check(); }
+                update-all => { root.update-all(); }
+                cancel => { root.cancel(); }
+                content-chosen(i) => { root.content-chosen(i); }
+                channel-chosen(i) => { root.channel-chosen(i); }
+                open-folder => { root.open-folder(); }
+                category-chosen(i) => { root.category-chosen(i); }
+                query-changed(t) => { root.query-changed(t); }
+                tag-chosen(i) => { root.tag-chosen(i); }
+                sort-chosen(i) => { root.sort-chosen(i); }
+                check-all(v) => { root.check-all(v); }
+                row-clicked(k) => { root.row-clicked(k); }
+                row-toggled(k, v) => { root.row-toggled(k, v); }
+                row-update(k) => { root.row-update(k); }
+                row-action(k, a) => { root.row-action(k, a); }
+                details-close => { root.details-close(); }
+                details-action(a) => { root.details-action(a); }
+                note-edited(t) => { root.note-edited(t); }
+                bulk(a) => { root.bulk(a); }
+                more(a) => { root.more(a); }
+                close-banner => { root.close-banner(); }
+            }
+            if root.page == 1: PlaceholderPage { title: "Каталог"; text: "Поиск и установка модов, шейдеров, ресурспаков и сборок с Modrinth и CurseForge."; }
+            if root.page == 2: HistoryPage {
+                items: root.history;
+                folder: root.path;
+                rollback(i) => { root.history-rollback(i); }
+                refresh => { root.history-refresh(); }
+            }
+            if root.page == 3: PlaceholderPage { title: "Статистика"; text: "Размер сборки, самые тяжёлые моды, источники, стороны и метки."; }
+            if root.page == 4: LogPage {
+                lines: root.log-lines;
+                copy => { root.log-copy(); }
+                open-folder => { root.open-data-dir(); }
+            }
+            if root.page == 5: SettingsPage {
+                theme-index <=> root.theme-index;
+                auto-check <=> root.auto-check;
+                group-by-status <=> root.group-by-status;
+                details-on-select <=> root.details-on-select;
+                parallel-index <=> root.parallel-index;
+                version: root.version;
+                data-dir: root.data-dir;
+                theme-chosen(i) => { root.theme-chosen(i); }
+                setting-toggled(k, v) => { root.setting-toggled(k, v); }
+                parallel-chosen(i) => { root.parallel-chosen(i); }
+                open-data-dir => { root.open-data-dir(); }
+                open-url(u) => { root.open-url(u); }
+            }
+        }
+    }
+
+    // Уведомления
+    VerticalLayout {
+        x: parent.width - 420px;
+        y: parent.height - self.preferred-height - 20px;
+        width: 400px;
+        spacing: 8px;
+        for t in root.toasts: Rectangle {
+            height: toast-text.preferred-height + 24px;
+            border-radius: Theme.radius;
+            background: Theme.surface2;
+            border-width: 1px;
+            border-color: Theme.tone(t.tone).transparentize(50%);
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000060;
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 10px;
+                Rectangle { width: 4px; border-radius: 2px; background: Theme.tone(t.tone); }
+                toast-text := Text { text: t.text; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+        }
+    }
+
+    if root.profile-dialog: ProfileDialog {
+        editing: root.profile-editing;
+        form <=> root.profile-form;
+        instances: root.instances;
+        error: root.profile-error;
+        browse => { root.profile-browse(); }
+        detect => { root.profile-detect(); }
+        instance-chosen(i) => { root.profile-instance(i); }
+        save(f) => { root.profile-save(f); }
+        remove => { root.profile-remove(); }
+        cancel => { root.profile-cancel(); }
+    }
+
+    if root.confirm-visible: ConfirmDialog {
+        title: root.confirm-title;
+        text: root.confirm-text;
+        ok-text: root.confirm-ok;
+        danger: root.confirm-danger;
+        ok => { root.confirm-ok-clicked(); }
+        cancel => { root.confirm-cancel(); }
     }
 }

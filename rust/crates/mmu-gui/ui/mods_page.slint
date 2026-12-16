@@ -1,0 +1,586 @@
+// Страница «Моды»: шапка, вкладки контента, чипы, фильтры, список и панель мода.
+
+import { ComboBox, ListView, TextEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon, Btn, TabBtn, Chip, FilterCard, StatusPill, Check, MenuRow, Card, SectionTitle, Field } from "widgets.slint";
+
+export struct ModRow {
+    header: bool,
+    title: string,
+    count: int,
+    key: string,
+    name: string,
+    subtitle: string,
+    sub-tone: int,
+    has-sub-tone: bool,
+    version: string,
+    new-version: string,
+    size: string,
+    date: string,
+    status: string,
+    tone: int,
+    icon: image,
+    has-icon: bool,
+    letter: string,
+    disabled: bool,
+    favorite: bool,
+    pinned: bool,
+    checked: bool,
+    can-update: bool,
+    selected: bool,
+    has-page: bool,
+}
+
+export struct DetailsData {
+    key: string,
+    name: string,
+    file-name: string,
+    status: string,
+    tone: int,
+    description: string,
+    reason: string,
+    icon: image,
+    has-icon: bool,
+    letter: string,
+    version: string,
+    new-version: string,
+    size: string,
+    date: string,
+    side: string,
+    tags: string,
+    has-page: bool,
+    disabled: bool,
+    pinned: bool,
+    favorite: bool,
+    note: string,
+    can-update: bool,
+}
+
+component ModIcon inherits Rectangle {
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <string> letter;
+    in property <length> size: 40px;
+    width: size;
+    height: size;
+    border-radius: size / 5;
+    clip: true;
+    background: has-icon ? transparent : Theme.surface3;
+    if has-icon: Image { width: parent.width; height: parent.height; source: root.icon; image-fit: cover; }
+    if !has-icon: Text {
+        text: root.letter;
+        color: Theme.text-muted;
+        font-size: root.size * 0.42;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component ModRowView inherits Rectangle {
+    in property <ModRow> data;
+    in property <bool> show-checks: true;
+    in property <bool> compact: false;
+    callback clicked();
+    callback toggled(bool);
+    callback update();
+    callback action(string);
+
+    property <bool> hovered;
+    height: data.header ? 40px : 64px;
+    background: data.header ? transparent : data.selected ? Theme.selection : hovered ? Theme.surface2 : transparent;
+    border-radius: 8px;
+
+    if data.header: HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: 8px;
+        SectionTitle { text: data.title.to-uppercase(); vertical-alignment: center; color: Theme.accent; }
+        Text { text: data.count; color: Theme.text-faint; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+        Rectangle {
+            horizontal-stretch: 1;
+            Rectangle { y: (parent.height - 1px) / 2; height: 1px; background: Theme.border; }
+        }
+    }
+
+    if !data.header: ContextMenuArea {
+        Menu {
+            MenuItem { title: "Обновить"; enabled: data.can-update; activated => { root.update(); } }
+            MenuItem { title: "Открыть страницу"; enabled: data.has-page; activated => { root.action("page"); } }
+            MenuItem { title: "Показать в папке"; activated => { root.action("folder"); } }
+            MenuSeparator { }
+            MenuItem { title: data.favorite ? "Убрать из избранного" : "В избранное"; activated => { root.action("favorite"); } }
+            MenuItem { title: data.pinned ? "Открепить версию" : "Закрепить версию"; activated => { root.action("pin"); } }
+            MenuItem { title: data.disabled ? "Включить" : "Выключить"; activated => { root.action("disable"); } }
+            MenuSeparator { }
+            MenuItem { title: "Удалить"; activated => { root.action("delete"); } }
+        }
+
+        TouchArea {
+            clicked => { root.clicked(); }
+            changed has-hover => { root.hovered = self.has-hover; }
+        }
+        if data.selected: Rectangle { x: 0; width: 3px; height: parent.height - 20px; y: 10px; border-radius: 2px; background: Theme.accent; }
+
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 14px;
+            if root.show-checks: Check {
+                y: (parent.height - self.height) / 2;
+                checked: data.checked;
+                toggled(v) => { root.toggled(v); }
+            }
+            ModIcon { y: (parent.height - self.height) / 2; icon: data.icon; has-icon: data.has-icon; letter: data.letter; opacity: data.disabled ? 0.45 : 1; }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 2px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: data.name;
+                        color: data.disabled ? Theme.text-faint : Theme.text;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    if data.favorite: Icon { source: @image-url("icons/star_filled.svg"); width: 13px; height: 13px; tint: Theme.warning; y: 2px; }
+                    if data.pinned: Icon { source: @image-url("icons/lock.svg"); width: 13px; height: 13px; tint: Theme.text-muted; y: 2px; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Text {
+                    text: root.compact && data.version != ""
+                        ? data.version + (data.new-version != "" ? " → " + data.new-version : "") + "  ·  " + data.subtitle
+                        : data.subtitle;
+                    font-size: 12.5px;
+                    overflow: elide;
+                    color: data.has-sub-tone ? Theme.tone(data.sub-tone) : Theme.text-muted;
+                }
+            }
+            if !root.compact: HorizontalLayout {
+                width: 250px;
+                spacing: 8px;
+                alignment: start;
+                Text { text: data.version; color: Theme.text-muted; font-size: 13px; vertical-alignment: center; overflow: elide; max-width: data.new-version == "" ? 250px : 115px; }
+                if data.new-version != "": Text { text: "→"; color: Theme.text-faint; vertical-alignment: center; }
+                if data.new-version != "": Text { text: data.new-version; color: Theme.accent; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; max-width: 115px; }
+            }
+            VerticalLayout {
+                width: 88px;
+                alignment: center;
+                Text { text: data.size; color: Theme.text-muted; font-size: 12px; }
+                Text { text: data.date; color: Theme.text-muted; font-size: 12px; }
+            }
+            HorizontalLayout {
+                width: 150px;
+                alignment: end;
+                StatusPill { y: (parent.height - self.height) / 2; text: data.status; tone: data.tone; }
+            }
+            Rectangle {
+                width: 32px;
+                if data.can-update: Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 32px;
+                    height: 32px;
+                    border-radius: 8px;
+                    background: up.has-hover ? Theme.accent.transparentize(70%) : Theme.accent.transparentize(86%);
+                    Icon { source: @image-url("icons/download.svg"); tint: Theme.accent; }
+                    up := TouchArea { mouse-cursor: pointer; clicked => { root.update(); } }
+                }
+            }
+        }
+    }
+}
+
+component Details inherits Card {
+    in property <DetailsData> data;
+    callback close();
+    callback action(string);
+    callback note-edited(string);
+    width: 340px;
+
+    ScrollView {
+        VerticalLayout {
+            padding: 18px;
+            spacing: 14px;
+            HorizontalLayout {
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 6px;
+                    background: star.has-hover ? Theme.surface2 : transparent;
+                    Icon {
+                        source: data.favorite ? @image-url("icons/star_filled.svg") : @image-url("icons/star.svg");
+                        tint: data.favorite ? Theme.warning : Theme.text-muted;
+                    }
+                    star := TouchArea { mouse-cursor: pointer; clicked => { root.action("favorite"); } }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 6px;
+                    background: x.has-hover ? Theme.surface2 : transparent;
+                    Icon { source: @image-url("icons/x.svg"); tint: Theme.text-muted; }
+                    x := TouchArea { mouse-cursor: pointer; clicked => { root.close(); } }
+                }
+            }
+            HorizontalLayout {
+                spacing: 14px;
+                ModIcon { icon: data.icon; has-icon: data.has-icon; letter: data.letter; size: 64px; }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    Text { text: data.name; color: Theme.text; font-size: 19px; font-weight: 700; wrap: word-wrap; }
+                    Text { text: data.file-name; color: Theme.text-faint; font-size: 12px; overflow: elide; }
+                    HorizontalLayout { alignment: start; StatusPill { text: data.status; tone: data.tone; } }
+                }
+            }
+            if data.reason != "": Text { text: "⚠ " + data.reason; color: Theme.warning; wrap: word-wrap; font-size: 13px; }
+            if data.description != "": Text { text: data.description; color: Theme.text-muted; wrap: word-wrap; font-size: 13px; }
+
+            GridLayout {
+                spacing-horizontal: 12px;
+                spacing-vertical: 6px;
+                Row {
+                    Text { text: "Версия"; color: Theme.text-faint; font-size: 13px; }
+                    Text { text: data.version + (data.new-version != "" ? "  →  " + data.new-version : ""); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+                }
+                Row {
+                    Text { text: "Размер"; color: Theme.text-faint; font-size: 13px; }
+                    Text { text: data.size; color: Theme.text; font-size: 13px; }
+                }
+                Row {
+                    Text { text: "Дата"; color: Theme.text-faint; font-size: 13px; }
+                    Text { text: data.date; color: Theme.text; font-size: 13px; }
+                }
+                if data.side != "": Row {
+                    Text { text: "Где нужен"; color: Theme.text-faint; font-size: 13px; }
+                    Text { text: data.side; color: Theme.text; font-size: 13px; }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Btn { horizontal-stretch: 1; has-icon: true; icon-only: true; icon: @image-url("icons/external.svg"); enabled: data.has-page; clicked => { root.action("page"); } }
+                Btn { horizontal-stretch: 1; has-icon: true; icon-only: true; icon: @image-url("icons/folder.svg"); clicked => { root.action("folder"); } }
+                Btn { horizontal-stretch: 1; kind: 3; has-icon: true; icon: @image-url("icons/trash.svg"); text: "Удалить"; clicked => { root.action("delete"); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Btn {
+                    horizontal-stretch: 1;
+                    has-icon: true;
+                    icon: data.pinned ? @image-url("icons/unlock.svg") : @image-url("icons/lock.svg");
+                    text: data.pinned ? "Открепить" : "Закрепить";
+                    clicked => { root.action("pin"); }
+                }
+                Btn {
+                    horizontal-stretch: 1;
+                    has-icon: true;
+                    icon: @image-url("icons/power.svg");
+                    text: data.disabled ? "Включить" : "Выключить";
+                    clicked => { root.action("disable"); }
+                }
+            }
+            if data.can-update: Btn { kind: 1; has-icon: true; icon: @image-url("icons/download.svg"); text: "Обновить до " + data.new-version; clicked => { root.action("update"); } }
+            if data.tags != "": Text { text: data.tags; color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
+
+            Text { text: "Заметка"; color: Theme.text; font-weight: 700; }
+            TextEdit {
+                height: 90px;
+                text: data.note;
+                placeholder-text: "Например: не обновлять до 1.21.4 — ломает мир";
+                wrap: word-wrap;
+                edited(text) => { root.note-edited(text); }
+            }
+        }
+    }
+}
+
+export component ModsPage inherits Rectangle {
+    in property <string> profile-name;
+    in property <string> game-version;
+    in property <string> loader-title;
+    in property <int> channel-index;
+    in property <string> path;
+    in property <string> files-info;
+    in property <int> content-index;
+    in property <[ModRow]> rows;
+    in property <[int]> counts: [0, 0, 0, 0, 0];
+    in property <int> category;
+    in property <[string]> tags: ["Все метки"];
+    in-out property <int> tag-index: 0;
+    in-out property <int> sort-index: 0;
+    in-out property <string> query;
+    in property <bool> busy;
+    in property <float> progress: -1;
+    in property <string> status-text;
+    in property <int> updates-count;
+    in property <int> checked-count;
+    in property <bool> all-checked;
+    in property <bool> details-visible;
+    in property <DetailsData> details;
+    in property <bool> has-folder: true;
+    in property <bool> can-rollback;
+    in property <string> empty-title: "Здесь пока пусто";
+    in property <string> empty-text;
+    in property <string> banner;
+    in property <int> banner-tone: 2;
+
+    callback edit-profile();
+    callback play();
+    callback check();
+    callback update-all();
+    callback cancel();
+    callback content-chosen(int);
+    callback channel-chosen(int);
+    callback open-folder();
+    callback category-chosen(int);
+    callback query-changed(string);
+    callback tag-chosen(int);
+    callback sort-chosen(int);
+    callback check-all(bool);
+    callback row-clicked(string);
+    callback row-toggled(string, bool);
+    callback row-update(string);
+    callback row-action(string, string);
+    callback details-close();
+    callback details-action(string);
+    callback note-edited(string);
+    callback bulk(string);
+    callback more(string);
+    callback close-banner();
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        padding: 26px;
+        padding-top: 20px;
+        spacing: 14px;
+
+        // Шапка
+        HorizontalLayout {
+            spacing: 10px;
+            Text { text: root.profile-name; color: Theme.text; font-size: 26px; font-weight: 700; vertical-alignment: center; overflow: elide; }
+            Rectangle {
+                width: 30px;
+                height: 30px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 6px;
+                background: pen.has-hover ? Theme.surface2 : transparent;
+                Icon { source: @image-url("icons/pencil.svg"); tint: Theme.text-muted; }
+                pen := TouchArea { mouse-cursor: pointer; clicked => { root.edit-profile(); } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Btn { kind: 4; has-icon: true; icon: @image-url("icons/play.svg"); text: "Играть"; enabled: root.has-folder; clicked => { root.play(); } }
+            Btn { has-icon: true; icon: @image-url("icons/refresh.svg"); text: "Проверить"; enabled: !root.busy && root.has-folder; clicked => { root.check(); } }
+            Btn {
+                kind: 1;
+                has-icon: true;
+                icon: @image-url("icons/download.svg");
+                text: root.updates-count > 0 ? "Обновить всё (" + root.updates-count + ")" : "Обновить всё";
+                enabled: !root.busy && root.updates-count > 0;
+                clicked => { root.update-all(); }
+            }
+            more-btn := Btn { kind: 2; icon-only: true; has-icon: true; icon: @image-url("icons/more.svg"); clicked => { more-menu.show(); } }
+        }
+
+        // Вкладки контента
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            TabBtn { text: "Моды"; icon: @image-url("icons/package.svg"); active: root.content-index == 0; clicked => { root.content-chosen(0); } }
+            TabBtn { text: "Шейдеры"; icon: @image-url("icons/sparkles.svg"); active: root.content-index == 1; clicked => { root.content-chosen(1); } }
+            TabBtn { text: "Ресурспаки"; icon: @image-url("icons/image.svg"); active: root.content-index == 2; clicked => { root.content-chosen(2); } }
+            TabBtn { text: "Датапаки"; icon: @image-url("icons/code.svg"); active: root.content-index == 3; clicked => { root.content-chosen(3); } }
+        }
+
+        // Чипы: игра, загрузчик, канал, папка
+        HorizontalLayout {
+            spacing: 8px;
+            Chip { text: "Minecraft " + root.game-version; }
+            Chip { text: root.loader-title; }
+            channel-chip := Chip {
+                text: root.channel-index == 0 ? "Только релизы" : root.channel-index == 1 ? "Релизы и бета" : "Все версии";
+                dropdown: true;
+                clicked => { channel-menu.show(); }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    spacing: 6px;
+                    Icon { source: @image-url("icons/folder.svg"); tint: Theme.text-faint; y: (parent.height - self.height) / 2; }
+                    Text { text: root.path; color: path-touch.has-hover ? Theme.text : Theme.text-muted; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+                path-touch := TouchArea { mouse-cursor: pointer; clicked => { root.open-folder(); } }
+            }
+            Text { text: root.files-info; color: Theme.text-faint; font-size: 13px; vertical-alignment: center; }
+        }
+
+        // Ход операции
+        if root.busy: HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                width: 160px;
+                height: 4px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 2px;
+                background: Theme.surface3;
+                clip: true;
+                Rectangle {
+                    x: root.progress < 0 ? (parent.width - self.width) * (0.5 + 0.5 * sin(animation-tick() / 1ms * 0.2deg)) : 0;
+                    width: root.progress < 0 ? parent.width * 0.35 : parent.width * clamp(root.progress, 0, 1);
+                    border-radius: 2px;
+                    background: Theme.accent;
+                }
+            }
+            Text { text: root.status-text; color: Theme.text-muted; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            Btn { kind: 2; text: "Отмена"; height: 28px; clicked => { root.cancel(); } }
+        }
+
+        if root.banner != "": Rectangle {
+            border-radius: Theme.radius;
+            background: Theme.tone(root.banner-tone).transparentize(88%);
+            border-width: 1px;
+            border-color: Theme.tone(root.banner-tone).transparentize(60%);
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 10px;
+                Icon { source: @image-url("icons/alert.svg"); tint: Theme.tone(root.banner-tone); y: 2px; }
+                Text { text: root.banner; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 6px;
+                    background: bx.has-hover ? Theme.surface3 : transparent;
+                    Icon { source: @image-url("icons/x.svg"); tint: Theme.text-muted; width: 14px; height: 14px; }
+                    bx := TouchArea { mouse-cursor: pointer; clicked => { root.close-banner(); } }
+                }
+            }
+        }
+
+        // Карточки-фильтры
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            FilterCard { count: root.counts[0]; title: "Все"; active: root.category == 0; clicked => { root.category-chosen(0); } }
+            FilterCard { count: root.counts[1]; title: "Обновления"; count-color: Theme.accent; active: root.category == 1; clicked => { root.category-chosen(1); } }
+            FilterCard { count: root.counts[2]; title: "Проблемы"; count-color: root.counts[2] > 0 ? Theme.warning : Theme.text; active: root.category == 2; clicked => { root.category-chosen(2); } }
+            FilterCard { count: root.counts[3]; title: "Нет в каталогах"; active: root.category == 3; clicked => { root.category-chosen(3); } }
+            if root.counts[4] > 0: FilterCard { count: root.counts[4]; title: "Выключенные"; count-color: Theme.text-muted; active: root.category == 4; clicked => { root.category-chosen(4); } }
+        }
+
+        // Поиск, выбор, метки, сортировка
+        HorizontalLayout {
+            spacing: 10px;
+            Field {
+                horizontal-stretch: 1;
+                text <=> root.query;
+                has-icon: true;
+                icon: @image-url("icons/search.svg");
+                placeholder: "Поиск: название, файл, заметка — tag:, side:client, is:fav, is:pinned";
+                edited(t) => { root.query-changed(t); }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 8px;
+                Check { y: (parent.height - self.height) / 2; checked: root.all-checked; toggled(v) => { root.check-all(v); } }
+                Text { text: "Выбрать все"; color: Theme.text; vertical-alignment: center; }
+            }
+            ComboBox { horizontal-stretch: 0; width: 190px; model: root.tags; current-index <=> root.tag-index; selected => { root.tag-chosen(self.current-index); } }
+            ComboBox {
+                horizontal-stretch: 0;
+                width: 210px;
+                model: ["Сначала важное", "По имени", "Недавно обновлённые", "По размеру"];
+                current-index <=> root.sort-index;
+                selected => { root.sort-chosen(self.current-index); }
+            }
+        }
+
+        // Список и панель мода
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+            Card {
+                horizontal-stretch: 1;
+                clip: true;
+                if root.rows.length > 0: ListView {
+                    for row in root.rows: ModRowView {
+                        data: row;
+                        compact: root.details-visible;
+                        clicked => { root.row-clicked(row.key); }
+                        toggled(v) => { root.row-toggled(row.key, v); }
+                        update => { root.row-update(row.key); }
+                        action(a) => { root.row-action(row.key, a); }
+                    }
+                }
+                if root.rows.length == 0: VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Text { text: root.busy ? "Проверяю…" : root.empty-title; color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
+                    if !root.busy: Text { text: root.empty-text; color: Theme.text-muted; horizontal-alignment: center; wrap: word-wrap; }
+                }
+            }
+            if root.details-visible: Details {
+                data: root.details;
+                close => { root.details-close(); }
+                action(a) => { root.details-action(a); }
+                note-edited(t) => { root.note-edited(t); }
+            }
+        }
+
+        // Действия с выбранными
+        if root.checked-count > 0: Card {
+            height: 52px;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 10px;
+                spacing: 8px;
+                Text { text: "Выбрано: " + root.checked-count; color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                Btn { y: 8px; kind: 1; has-icon: true; icon: @image-url("icons/download.svg"); text: "Обновить"; enabled: !root.busy; clicked => { root.bulk("update"); } }
+                Btn { y: 8px; has-icon: true; icon: @image-url("icons/power.svg"); text: "Выключить / включить"; enabled: !root.busy; clicked => { root.bulk("disable"); } }
+                Btn { y: 8px; kind: 3; has-icon: true; icon: @image-url("icons/trash.svg"); text: "Удалить"; enabled: !root.busy; clicked => { root.bulk("delete"); } }
+                Btn { y: 8px; kind: 2; text: "Снять выбор"; clicked => { root.bulk("clear"); } }
+            }
+        }
+    }
+
+    channel-menu := PopupWindow {
+        x: channel-chip.absolute-position.x - root.absolute-position.x;
+        y: channel-chip.absolute-position.y - root.absolute-position.y + channel-chip.height + 4px;
+        width: 220px;
+        Rectangle {
+            background: Theme.surface2;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            VerticalLayout {
+                padding: 6px;
+                MenuRow { has-icon: false; text: (root.channel-index == 0 ? "✓ " : "    ") + "Только релизы"; clicked => { root.channel-chosen(0); } }
+                MenuRow { has-icon: false; text: (root.channel-index == 1 ? "✓ " : "    ") + "Релизы и бета"; clicked => { root.channel-chosen(1); } }
+                MenuRow { has-icon: false; text: (root.channel-index == 2 ? "✓ " : "    ") + "Все версии (и альфа)"; clicked => { root.channel-chosen(2); } }
+            }
+        }
+    }
+
+    more-menu := PopupWindow {
+        x: more-btn.absolute-position.x - root.absolute-position.x + more-btn.width - 290px;
+        y: more-btn.absolute-position.y - root.absolute-position.y + more-btn.height + 4px;
+        width: 290px;
+        Rectangle {
+            background: Theme.surface2;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            VerticalLayout {
+                padding: 6px;
+                MenuRow { text: "Откатить последнее изменение"; icon: @image-url("icons/undo.svg"); enabled: root.can-rollback; clicked => { root.more("rollback"); } }
+                MenuRow { text: "Перечитать папку"; icon: @image-url("icons/refresh.svg"); clicked => { root.more("reread"); } }
+                MenuRow { text: "Открыть папку"; icon: @image-url("icons/folder.svg"); clicked => { root.open-folder(); } }
+                MenuRow { text: "История изменений"; icon: @image-url("icons/history.svg"); clicked => { root.more("history"); } }
+            }
+        }
+    }
+}

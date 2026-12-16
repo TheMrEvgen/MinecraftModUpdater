@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
+use crate::content::Content;
 use crate::hash;
 use crate::jar;
 use crate::model::{Channel, Loader, ModEntry, Status};
@@ -20,6 +21,13 @@ pub struct ScanOptions {
     pub game_version: String,
     pub loader: Loader,
     pub channel: Channel,
+    pub content: Content,
+}
+
+impl ScanOptions {
+    pub fn mods(game_version: &str, loader: Loader, channel: Channel) -> Self {
+        Self { game_version: game_version.to_string(), loader, channel, content: Content::Mods }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -41,38 +49,70 @@ impl ScanReport {
 
 /// Файлы модов в папке (включая выключенные), по алфавиту.
 pub fn list_mod_files(mods_dir: &Path) -> Result<Vec<PathBuf>> {
-    let mut files: Vec<PathBuf> = fs::read_dir(mods_dir)
-        .with_context(|| format!("не открывается папка {}", mods_dir.display()))?
+    list_files(mods_dir, Content::Mods)
+}
+
+/// Файлы контента в папке (включая выключенные), по алфавиту. Нет папки — пустой список.
+pub fn list_files(dir: &Path, content: Content) -> Result<Vec<PathBuf>> {
+    if !dir.exists() {
+        return Ok(Vec::new());
+    }
+    let mut files: Vec<PathBuf> = fs::read_dir(dir)
+        .with_context(|| format!("не открывается папка {}", dir.display()))?
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
         .map(|e| e.path())
-        .filter(|p| p.file_name().map(|n| jar::is_mod_file(&n.to_string_lossy())).unwrap_or(false))
+        .filter(|p| p.file_name().map(|n| content.matches(&n.to_string_lossy())).unwrap_or(false))
         .collect();
     files.sort();
     Ok(files)
 }
 
+fn file_date(path: &Path) -> String {
+    fs::metadata(path)
+        .and_then(|m| m.modified())
+        .map(|t| chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
+}
+
 /// Локальные сведения о файлах, без сети.
 pub fn index_local(mods_dir: &Path, progress: &dyn Fn(&str)) -> Result<Vec<ModEntry>> {
-    let files = list_mod_files(mods_dir)?;
+    index_content(mods_dir, Content::Mods, progress)
+}
+
+/// Локальные сведения о файлах любого типа контента, без сети.
+pub fn index_content(dir: &Path, content: Content, progress: &dyn Fn(&str)) -> Result<Vec<ModEntry>> {
+    let files = list_files(dir, content)?;
     let total = files.len();
     let mut out = Vec::with_capacity(total);
     for (i, path) in files.into_iter().enumerate() {
         let file_name = path.file_name().unwrap().to_string_lossy().into_owned();
         progress(&format!("Чтение файлов {}/{}: {}", i + 1, total, file_name));
-        let meta = jar::read_meta(&path);
+        let meta = if content == Content::Mods {
+            jar::read_meta(&path)
+        } else {
+            let name = jar::enabled_name(&file_name);
+            jar::JarMeta { name: name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name).to_string(), ..Default::default() }
+        };
         let sha1 = hash::sha1(&path).with_context(|| format!("не читается {file_name}"))?;
         out.push(ModEntry {
             disabled: jar::is_disabled(&file_name),
+            size: fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
+            date: file_date(&path),
             file_name,
             name: meta.name,
             local_version: meta.version,
             sha1,
             project_id: meta.modrinth_id,
+            slug: None,
+            description: String::new(),
+            client_side: String::new(),
+            server_side: String::new(),
+            categories: Vec::new(),
             icon_url: None,
             installed: None,
             latest: None,
-            status: Status::NotFound,
+            status: Status::NotChecked,
             reason: None,
             duplicate_of: None,
             path,
@@ -107,7 +147,7 @@ pub fn wrong_game_reason(info: &Version, game_version: &str, loader: Loader) -> 
 
 /// Полная проверка: файлы → Modrinth → обновления → статусы.
 pub fn scan(mods_dir: &Path, options: &ScanOptions, client: &Client, progress: &dyn Fn(&str)) -> Result<ScanReport> {
-    let mut entries = index_local(mods_dir, progress)?;
+    let mut entries = index_content(mods_dir, options.content, progress)?;
     let mut report = ScanReport::default();
     if entries.is_empty() {
         return Ok(report);
@@ -117,10 +157,14 @@ pub fn scan(mods_dir: &Path, options: &ScanOptions, client: &Client, progress: &
     let hashes: Vec<String> = entries.iter().map(|e| e.sha1.clone()).collect();
     let installed = client.versions_by_hashes(&hashes).context("Modrinth не ответил — проверьте интернет")?;
     for entry in &mut entries {
+        entry.status = Status::NotFound;
         if let Some(version) = installed.get(&entry.sha1) {
             entry.project_id = Some(version.project_id.clone());
             entry.installed = Some(version.clone());
             entry.status = Status::UpToDate;
+            if let Some(date) = version.date_published.get(..10) {
+                entry.date = date.to_string();
+            }
         }
     }
 
@@ -149,7 +193,7 @@ pub fn scan(mods_dir: &Path, options: &ScanOptions, client: &Client, progress: &
     let latest = match client.latest_by_hashes(
         &main_hashes,
         &options.game_version,
-        &[options.loader.as_str()],
+        &options.content.loaders(options.loader),
         options.channel.version_types(),
     ) {
         Ok(latest) => latest,
@@ -174,6 +218,11 @@ pub fn scan(mods_dir: &Path, options: &ScanOptions, client: &Client, progress: &
                 entry.name = project.title.clone();
             }
             entry.icon_url = project.icon_url.clone();
+            entry.slug = Some(project.slug.clone()).filter(|s| !s.is_empty());
+            entry.description = project.description.clone();
+            entry.client_side = project.client_side.clone();
+            entry.server_side = project.server_side.clone();
+            entry.categories = project.categories.clone();
         }
         if entry.status != Status::UpToDate {
             continue;
@@ -182,7 +231,12 @@ pub fn scan(mods_dir: &Path, options: &ScanOptions, client: &Client, progress: &
         if modrinth::is_newer(candidate, entry.installed.as_ref()) && candidate.and_then(|v| v.primary_file()).is_some() {
             entry.latest = candidate.cloned();
             entry.status = Status::UpdateAvailable;
-        } else if let Some(reason) = entry.installed.as_ref().and_then(|v| wrong_game_reason(v, &options.game_version, options.loader)) {
+        } else if let Some(reason) = entry
+            .installed
+            .as_ref()
+            .filter(|_| options.content == Content::Mods)
+            .and_then(|v| wrong_game_reason(v, &options.game_version, options.loader))
+        {
             entry.status = Status::WrongGame;
             entry.reason = Some(reason);
         }

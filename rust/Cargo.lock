@@ -2413,6 +2413,9 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "color_quant",
+ "gif",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png",
@@ -2450,6 +2453,8 @@ checksum = "79f7d9f3c5adb32b20c91a75e49ba642d67cf8a0c3df7432e685f2bfefa14b78"
 dependencies = [
  "equivalent",
  "hashbrown 0.17.2",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
@@ -2858,6 +2863,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "hex",
+ "indexmap",
  "regex",
  "serde",
  "serde_json",
@@ -2874,10 +2880,14 @@ name = "mmu-gui"
 version = "4.0.0-alpha.1"
 dependencies = [
  "anyhow",
+ "arboard",
+ "chrono",
+ "image",
  "mmu-core",
  "rfd",
  "slint",
  "slint-build",
+ "ureq",
 ]
 
 [[package]]
@@ -4218,6 +4228,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",

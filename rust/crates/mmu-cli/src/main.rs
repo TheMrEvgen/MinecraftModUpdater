@@ -79,7 +79,7 @@ impl Target {
         if !found.mods_dir.is_dir() {
             bail!("Папка mods не найдена: {}", found.mods_dir.display());
         }
-        Ok((found.mods_dir, ScanOptions { game_version, loader, channel: self.channel }))
+        Ok((found.mods_dir, ScanOptions::mods(&game_version, loader, self.channel)))
     }
 }
 

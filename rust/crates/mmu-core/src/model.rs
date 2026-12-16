@@ -80,9 +80,11 @@ impl FromStr for Channel {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
+    /// Файл прочитан, но ещё не проверен по каталогам
+    NotChecked,
     UpToDate,
     UpdateAvailable,
     /// Стоит версия для другой игры или загрузчика, подходящей ещё нет
@@ -90,12 +92,14 @@ pub enum Status {
     /// Лишняя копия мода, который уже есть в папке
     Duplicate,
     /// Ни Modrinth, ни (пока) другие источники мод не знают
+    #[default]
     NotFound,
 }
 
 impl Status {
     pub fn title(self) -> &'static str {
         match self {
+            Status::NotChecked => "Не проверено",
             Status::UpToDate => "Актуально",
             Status::UpdateAvailable => "Есть обновление",
             Status::WrongGame => "Не для этой версии",
@@ -106,7 +110,7 @@ impl Status {
 }
 
 /// Один файл из папки mods и всё, что о нём известно.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Default)]
 pub struct ModEntry {
     pub path: PathBuf,
     pub file_name: String,
@@ -114,8 +118,18 @@ pub struct ModEntry {
     pub local_version: String,
     pub disabled: bool,
     pub sha1: String,
+    /// Размер файла, байт
+    pub size: u64,
+    /// Дата: выхода установленной версии (с Modrinth), иначе изменения файла — ГГГГ-ММ-ДД
+    pub date: String,
     pub project_id: Option<String>,
+    pub slug: Option<String>,
+    pub description: String,
     pub icon_url: Option<String>,
+    /// Стороны с Modrinth: required / optional / unsupported
+    pub client_side: String,
+    pub server_side: String,
+    pub categories: Vec<String>,
     #[serde(skip)]
     pub installed: Option<Version>,
     #[serde(skip)]
@@ -142,5 +156,26 @@ impl ModEntry {
     /// Можно ли обновить автоматически: есть новая версия, а мод не выключен (как в Python-версии).
     pub fn can_update(&self) -> bool {
         self.status == Status::UpdateAvailable && !self.disabled && self.latest.is_some()
+    }
+
+    /// Ключ для закрепления, заметок и избранного: проект Modrinth или имя файла (как `view_model.pin_key`).
+    pub fn key(&self) -> String {
+        self.project_id.clone().unwrap_or_else(|| crate::jar::enabled_name(&self.file_name).to_string())
+    }
+
+    /// Страница мода на Modrinth.
+    pub fn page_url(&self, project_type: &str) -> Option<String> {
+        let id = self.slug.as_ref().or(self.project_id.as_ref())?;
+        Some(format!("https://modrinth.com/{project_type}/{id}"))
+    }
+
+    /// Только для клиента / только для сервера / для обоих (по сведениям Modrinth).
+    pub fn side(&self) -> Option<&'static str> {
+        match (self.client_side.as_str(), self.server_side.as_str()) {
+            ("required" | "optional", "unsupported") => Some("только клиент"),
+            ("unsupported", "required" | "optional") => Some("только сервер"),
+            ("", _) | (_, "") => None,
+            _ => Some("клиент и сервер"),
+        }
     }
 }
