@@ -1,11 +1,18 @@
 name: Rust (alpha)
 
+# Сборка — на каждый push в alpha. Выпуск — по тегу: git tag rust-v4.0.0-beta.1 && git push origin rust-v4.0.0-beta.1
+# Тег должен совпадать с версией в rust/Cargo.toml, а в rust/CHANGELOG.md должен быть раздел этой версии.
+# Теги rust-v* не задевают выпуск Python-версии (release.yml ловит v*).
 on:
   push:
     branches: [alpha]
+    tags: ["rust-v*"]
     paths: ["rust/**", ".github/workflows/rust.yml"]
   pull_request:
     paths: ["rust/**", ".github/workflows/rust.yml"]
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -36,3 +43,42 @@ jobs:
           path: |
             rust/target/release/ModUpdater-alpha.exe
             rust/target/release/mmu.exe
+
+      # --- Выпуск (только по тегу rust-v*) ---
+      # ModUpdater-rs.exe + .sha256 ищет окно «Перейти на новую версию» в Python-версии (rust_migration.py):
+      # alpha не предлагается никому, beta — бета-пользователям, стабильная — всем.
+      - name: Тег совпадает с версией
+        if: startsWith(github.ref, 'refs/tags/rust-v')
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("rust-v$version" -ne "${{ github.ref_name }}") { throw "Тег ${{ github.ref_name }} не совпадает с версией $version" }
+
+      - name: Файлы выпуска
+        if: startsWith(github.ref, 'refs/tags/rust-v')
+        shell: pwsh
+        run: |
+          Copy-Item target/release/ModUpdater-alpha.exe ModUpdater-rs.exe
+          Copy-Item target/release/mmu.exe mmu.exe
+          $hash = (Get-FileHash ModUpdater-rs.exe -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD/ModUpdater-rs.exe.sha256", "$hash  ModUpdater-rs.exe`n")
+          # Раздел версии из CHANGELOG.md: от «## <версия>» до следующего «## »
+          $version = "${{ github.ref_name }}".Substring(6)
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $start = [Array]::IndexOf($lines, "## $version")
+          if ($start -lt 0) { throw "В rust/CHANGELOG.md нет раздела ## $version" }
+          $end = $start + 1
+          while ($end -lt $lines.Count -and -not $lines[$end].StartsWith("## ")) { $end++ }
+          [IO.File]::WriteAllText("$PWD/notes.md", (($lines[($start + 1)..($end - 1)]) -join "`n").Trim() + "`n")
+
+      - name: Выпуск на GitHub
+        if: startsWith(github.ref, 'refs/tags/rust-v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $flags = @("--latest=false")  # «Последним» на GitHub остаётся выпуск Python-версии
+          if ($tag.Contains("-")) { $flags += "--prerelease" }
+          gh release create $tag ModUpdater-rs.exe ModUpdater-rs.exe.sha256 mmu.exe `
+            --title "Minecraft Mod Updater $($tag.Substring(6)) (Rust)" --notes-file notes.md @flags

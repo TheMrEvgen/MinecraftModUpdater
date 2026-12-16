@@ -1327,6 +1327,11 @@ pub fn init(ui: &AppWindow) {
 }
 
 /// Открывает сборку по пути из командной строки (для проверки и ярлыков).
+/// Уведомление при запуске (аргументы, которые новая версия пока не умеет).
+pub fn notice(text: &str) {
+    with_app(|a| a.toast(text, 2));
+}
+
 pub fn open_path(path: &Path) {
     with_app(|a| {
         let found = detect::detect(path);
