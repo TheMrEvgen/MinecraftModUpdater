@@ -5,6 +5,7 @@
 mod app;
 mod catalog;
 mod icons;
+mod stats;
 
 slint::include_modules!();
 

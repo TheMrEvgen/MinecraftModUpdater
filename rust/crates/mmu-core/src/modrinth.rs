@@ -84,6 +84,9 @@ pub struct Project {
     pub loaders: Vec<String>,
     #[serde(default)]
     pub project_type: String,
+    /// Когда автор последний раз что-то менял в проекте (ISO 8601)
+    #[serde(default)]
+    pub updated: String,
 }
 
 /// Результат поиска в каталоге (GET /search).

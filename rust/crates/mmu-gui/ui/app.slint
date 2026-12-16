@@ -3,8 +3,9 @@ import { Theme } from "theme.slint";
 import { Icon, Btn, NavItem, Card, SectionTitle, Field, MenuRow } from "widgets.slint";
 import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
+import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
 
-export { Theme, ModRow, DetailsData, HitRow, HitDetails }
+export { Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar }
 
 export struct ProfileItem {
     name: string,
@@ -339,28 +340,6 @@ component SettingsPage inherits Rectangle {
     }
 }
 
-component PlaceholderPage inherits Rectangle {
-    in property <string> title;
-    in property <string> text;
-    background: Theme.bg;
-    VerticalLayout {
-        padding: 26px;
-        padding-top: 20px;
-        spacing: 14px;
-        PageTitle { text: root.title; }
-        Card {
-            vertical-stretch: 1;
-            VerticalLayout {
-                alignment: center;
-                spacing: 8px;
-                Icon { source: @image-url("icons/sparkles.svg"); width: 36px; height: 36px; tint: Theme.text-faint; x: (parent.width - self.width) / 2; }
-                Text { text: "Раздел переносится из Python-версии"; color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
-                Text { text: root.text; color: Theme.text-muted; horizontal-alignment: center; wrap: word-wrap; }
-            }
-        }
-    }
-}
-
 // Окно поверх затемнения
 component Overlay inherits Rectangle {
     background: #00000099;
@@ -535,6 +514,14 @@ export component AppWindow inherits Window {
     in property <string> cat-subtitle;
     in property <string> cat-error;
 
+    // Статистика
+    in property <StatsData> stats;
+    in property <[BarItem]> stats-categories;
+    in property <[BarItem]> stats-heaviest;
+    in property <[BarItem]> stats-sides;
+    in property <[AbandonedItem]> stats-abandoned;
+    in property <[LaunchBar]> stats-launches;
+
     // Остальные страницы
     in property <[HistoryItem]> history;
     in property <[string]> log-lines;
@@ -595,6 +582,9 @@ export component AppWindow inherits Window {
     callback cat-more();
     callback cat-panel-close();
     callback cat-open-page(string);
+    callback stats-filter(string);
+    callback stats-open-mod(string);
+    callback stats-replace(string);
     callback history-rollback(int);
     callback history-refresh();
     callback log-copy();
@@ -714,7 +704,17 @@ export component AppWindow inherits Window {
                 rollback(i) => { root.history-rollback(i); }
                 refresh => { root.history-refresh(); }
             }
-            if root.page == 3: PlaceholderPage { title: "Статистика"; text: "Размер сборки, самые тяжёлые моды, источники, стороны и метки."; }
+            if root.page == 3: StatsPage {
+                data: root.stats;
+                categories: root.stats-categories;
+                heaviest: root.stats-heaviest;
+                sides: root.stats-sides;
+                abandoned: root.stats-abandoned;
+                launches: root.stats-launches;
+                filter(q) => { root.stats-filter(q); }
+                open-mod(k) => { root.stats-open-mod(k); }
+                replace(k) => { root.stats-replace(k); }
+            }
             if root.page == 4: LogPage {
                 lines: root.log-lines;
                 copy => { root.log-copy(); }

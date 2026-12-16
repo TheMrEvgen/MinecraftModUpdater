@@ -13,6 +13,7 @@
 //! - [`content`] — `content.py` (моды, шейдеры, ресурспаки, датапаки)
 //! - [`ops`] — выключение, удаление, иконки
 //! - [`view`] — `view_model.py` (группы, фильтры, метки, поиск, сортировка)
+//! - [`stats`] — `stats.py`, `launch_history.stats` (страница «Статистика»)
 
 pub mod catalog;
 pub mod config;
@@ -26,6 +27,7 @@ pub mod model;
 pub mod modrinth;
 pub mod ops;
 pub mod scan;
+pub mod stats;
 pub mod transaction;
 pub mod view;
 

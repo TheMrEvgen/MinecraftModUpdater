@@ -302,6 +302,9 @@ impl App {
         };
         ui.set_banner(banner.into());
         self.refresh_details();
+        if ui.get_page() == 3 {
+            self.refresh_stats();
+        }
     }
 
     fn row_of(&self, e: &ModEntry, p: &Personal, project_type: &str) -> ModRow {
@@ -1097,6 +1100,7 @@ impl App {
         match page {
             1 => self.open_catalog(),
             2 => self.refresh_history(),
+            3 => self.refresh_stats(),
             5 => self.load_settings_page(),
             _ => {}
         }
@@ -1314,6 +1318,7 @@ pub fn init(ui: &AppWindow) {
     ui.on_confirm_cancel(|| { with_app(|a| a.confirm_answer(false)); });
 
     crate::catalog::connect(ui);
+    crate::stats::connect(ui);
     with_app(|a| {
         a.apply_theme();
         a.log(&format!("Minecraft Mod Updater {} (alpha) запущен", mmu_core::VERSION));

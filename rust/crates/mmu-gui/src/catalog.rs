@@ -554,6 +554,25 @@ impl App {
         self.catalog_search(false);
     }
 
+    /// Открыть каталог с готовым поиском: «Замена» заброшенного мода — та же категория, популярные сверху.
+    pub fn catalog_search_like(&mut self, content: usize, query: String, category: Option<String>) {
+        let ui = ui_of(self);
+        self.catalog.content = content.min(4);
+        self.catalog.query = query.clone();
+        self.catalog.sort = 1;
+        self.catalog.category = category;
+        self.catalog.selected = None;
+        self.catalog.opened = true;
+        ui.set_cat_query(query.into());
+        ui.set_cat_sort(1);
+        ui.set_cat_panel_visible(false);
+        ui.set_cat_hits(ModelRc::from(self.catalog.rows.clone()));
+        ui.set_page(1);
+        self.update_catalog_subtitle();
+        self.load_categories();
+        self.catalog_search(false);
+    }
+
     pub fn catalog_query(&mut self, text: &str) {
         self.catalog.query = text.to_string();
         self.catalog.debounce.start(slint::TimerMode::SingleShot, Duration::from_millis(350), || {

@@ -1,0 +1,278 @@
+// Страница «Статистика»: плитки с главными числами и горизонтальные столбцы (одна величина — один цвет).
+// Щелчок по строке графика показывает эти моды в списке.
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon, Btn, Card } from "widgets.slint";
+
+export struct BarItem {
+    title: string,
+    // Доля от самого большого значения, 0…1
+    value: float,
+    text: string,
+    key: string,
+}
+
+export struct AbandonedItem {
+    name: string,
+    age: string,
+    key: string,
+}
+
+export struct LaunchBar {
+    // Высота столбца, 0…1
+    value: float,
+    // 0 — дошла до меню, 1 — вылет, 2 — закрыта до меню
+    kind: int,
+    tip: string,
+}
+
+export struct StatsData {
+    has-data: bool,
+    subtitle: string,
+    count: string,
+    count-caption: string,
+    size: string,
+    update: string,
+    disabled: string,
+    abandoned: string,
+    launch-summary: string,
+}
+
+component Tile inherits Card {
+    in property <string> value;
+    in property <string> caption;
+    min-width: 130px;
+    preferred-width: 130px;
+    horizontal-stretch: 1;
+    VerticalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 2px;
+        Text { text: root.value; color: Theme.text; font-size: 24px; font-weight: 700; overflow: elide; }
+        Text { text: root.caption; color: Theme.text-muted; font-size: 12.5px; wrap: word-wrap; }
+    }
+}
+
+component BarChart inherits VerticalLayout {
+    in property <[BarItem]> items;
+    in property <bool> clickable: true;
+    callback clicked(string);
+    property <int> hover: -1;
+    for item[i] in root.items: Rectangle {
+        height: 30px;
+        border-radius: 6px;
+        background: i == root.hover ? Theme.surface2 : transparent;
+        property <length> label-w: min(200px, self.width * 0.38);
+        property <length> value-w: 92px;
+        property <length> track: max(40px, self.width - self.label-w - self.value-w);
+        Text {
+            x: 6px;
+            width: parent.label-w - 14px;
+            height: parent.height;
+            text: item.title;
+            color: i == root.hover ? Theme.text : Theme.text-muted;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        bar := Rectangle {
+            x: parent.label-w;
+            y: (parent.height - 10px) / 2;
+            width: max(4px, parent.track * item.value);
+            height: 10px;
+            border-radius: 4px;
+            background: Theme.accent.transparentize(root.hover < 0 || root.hover == i ? 0% : 45%);
+        }
+        Text {
+            x: bar.x + bar.width + 8px;
+            width: parent.value-w;
+            height: parent.height;
+            text: item.text;
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        touch := TouchArea {
+            mouse-cursor: root.clickable && item.key != "" ? pointer : default;
+            changed has-hover => {
+                if (self.has-hover) { root.hover = i; } else if (root.hover == i) { root.hover = -1; }
+            }
+            clicked => { if (item.key != "") { root.clicked(item.key); } }
+        }
+    }
+}
+
+component LaunchChart inherits VerticalLayout {
+    in property <[LaunchBar]> runs;
+    property <int> hover: -1;
+    spacing: 6px;
+    area := Rectangle {
+        height: 120px;
+        property <length> slot: self.width / max(root.runs.length, 8);
+        property <length> bar-w: max(4px, min(22px, self.slot * 0.6));
+        for run[i] in root.runs: Rectangle {
+            x: i * parent.slot;
+            width: parent.slot;
+            Rectangle {
+                property <length> h: run.kind == 1 ? parent.height - 6px : run.kind == 0 ? max(6px, (parent.height - 6px) * run.value) : 6px;
+                x: (parent.width - area.bar-w) / 2;
+                y: parent.height - self.h;
+                width: area.bar-w;
+                height: self.h;
+                border-radius: 3px;
+                background: (run.kind == 1 ? Theme.danger.transparentize(15%) : run.kind == 0 ? Theme.accent : Theme.text-faint)
+                    .transparentize(root.hover >= 0 && root.hover != i ? 50% : 0%);
+            }
+            TouchArea {
+                changed has-hover => {
+                    if (self.has-hover) { root.hover = i; } else if (root.hover == i) { root.hover = -1; }
+                }
+            }
+        }
+    }
+    Text {
+        text: root.hover >= 0 ? root.runs[root.hover].tip : " ";
+        color: Theme.text-muted;
+        font-size: 12.5px;
+    }
+}
+
+component Section inherits Card {
+    in property <string> title;
+    in property <string> hint;
+    vertical-stretch: 0;
+    horizontal-stretch: 1;
+    min-width: 280px;
+    preferred-width: 300px;
+    VerticalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        padding-top: 14px;
+        padding-bottom: 16px;
+        spacing: 6px;
+        alignment: start;
+        Text { text: root.title; color: Theme.text; font-size: 15px; font-weight: 600; }
+        Text { text: root.hint; color: Theme.text-faint; font-size: 12.5px; wrap: word-wrap; }
+        Rectangle { height: 4px; }
+        @children
+    }
+}
+
+component HeaviestSection inherits Section {
+    in property <[BarItem]> items;
+    callback open-mod(string);
+    title: "Самые тяжёлые моды";
+    hint: "Размер файла. Щелчок открывает мод в списке.";
+    BarChart { items: root.items; clicked(k) => { root.open-mod(k); } }
+}
+
+component AbandonedSection inherits Section {
+    in property <[AbandonedItem]> items;
+    callback replace(string);
+    title: "Давно не обновлялись";
+    hint: "Автор не выпускал версий больше года — такие моды стоит заменить живыми аналогами.";
+    if root.items.length == 0: Text { text: "Таких модов нет — все обновлялись в последний год."; color: Theme.text-muted; wrap: word-wrap; }
+    for a in root.items: HorizontalLayout {
+        spacing: 8px;
+        height: 36px;
+        Text { text: a.name; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Text { text: a.age; color: Theme.text-faint; vertical-alignment: center; }
+        Btn { kind: 2; has-icon: true; icon: @image-url("icons/compass.svg"); text: "Замена"; clicked => { root.replace(a.key); } }
+    }
+}
+
+export component StatsPage inherits Rectangle {
+    in property <StatsData> data;
+    in property <[BarItem]> categories;
+    in property <[BarItem]> heaviest;
+    in property <[BarItem]> sides;
+    in property <[AbandonedItem]> abandoned;
+    in property <[LaunchBar]> launches;
+    callback filter(string);
+    callback open-mod(string);
+    callback replace(string);
+
+    background: Theme.bg;
+    property <bool> wide: self.width >= 960px;
+
+    ScrollView {
+        VerticalLayout {
+            padding: 26px;
+            padding-top: 20px;
+            spacing: 14px;
+            alignment: start;
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Статистика"; color: Theme.text; font-size: 26px; font-weight: 700; }
+                Text { text: root.data.subtitle; color: Theme.text-muted; wrap: word-wrap; }
+            }
+
+            if !root.data.has-data: Card {
+                height: 260px;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Icon { source: @image-url("icons/bar_chart.svg"); width: 36px; height: 36px; tint: Theme.text-faint; x: (parent.width - self.width) / 2; }
+                    Text { text: "Пока нечего считать"; color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
+                    Text { text: "Откройте сборку с модами — здесь появится её статистика."; color: Theme.text-muted; horizontal-alignment: center; wrap: word-wrap; }
+                }
+            }
+
+            if root.data.has-data && root.wide: HorizontalLayout {
+                spacing: 10px;
+                Tile { value: root.data.count; caption: root.data.count-caption; }
+                Tile { value: root.data.size; caption: "занимают на диске"; }
+                Tile { value: root.data.update; caption: "скачается при обновлении"; }
+                Tile { value: root.data.disabled; caption: "выключены"; }
+                Tile { value: root.data.abandoned; caption: "давно не обновлялись"; }
+            }
+            if root.data.has-data && !root.wide: VerticalLayout {
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Tile { value: root.data.count; caption: root.data.count-caption; }
+                    Tile { value: root.data.size; caption: "занимают на диске"; }
+                    Tile { value: root.data.update; caption: "скачается при обновлении"; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    Tile { value: root.data.disabled; caption: "выключены"; }
+                    Tile { value: root.data.abandoned; caption: "давно не обновлялись"; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+
+            if root.data.has-data: VerticalLayout {
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 14px;
+                    Section {
+                        title: "Размер по категориям";
+                        hint: "Щёлкните по строке, чтобы увидеть эти моды в списке.";
+                        BarChart { items: root.categories; clicked(k) => { root.filter(k); } }
+                    }
+                    if root.wide: HeaviestSection { items: root.heaviest; open-mod(k) => { root.open-mod(k); } }
+                }
+                if !root.wide: HeaviestSection { items: root.heaviest; open-mod(k) => { root.open-mod(k); } }
+                HorizontalLayout {
+                    spacing: 14px;
+                    Section {
+                        title: "Где нужен мод";
+                        hint: "Сторона по данным Modrinth: клиент, сервер или оба.";
+                        BarChart { items: root.sides; clicked(k) => { root.filter(k); } }
+                    }
+                    if root.wide: AbandonedSection { items: root.abandoned; replace(k) => { root.replace(k); } }
+                }
+                if !root.wide: AbandonedSection { items: root.abandoned; replace(k) => { root.replace(k); } }
+                Section {
+                    title: "Запуски игры";
+                    hint: "Время загрузки до главного меню по логу игры, красным — вылеты. Учитываются запуски, пока эта сборка открыта в программе.";
+                    Text { text: root.data.launch-summary; color: Theme.text; wrap: word-wrap; }
+                    if root.launches.length > 0: LaunchChart { runs: root.launches; }
+                }
+            }
+        }
+    }
+}

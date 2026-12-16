@@ -312,13 +312,36 @@ pub fn search_text(e: &ModEntry, p: &Personal) -> String {
     .to_lowercase()
 }
 
+/// Слова запроса; кавычки объединяют слова: `tag:"без категории"` — одно слово `tag:без категории`.
+pub fn query_words(query: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quoted = false;
+    for c in query.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            c if c.is_whitespace() && !quoted => {
+                if !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+            }
+            c => word.push(c),
+        }
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    words
+}
+
 /// Поиск: все слова запроса есть в тексте мода; `tag:` — по меткам, `is:` — по состоянию.
 pub fn matches_query(e: &ModEntry, p: &Personal, query: &str) -> bool {
     let text = search_text(e, p);
-    query.split_whitespace().all(|word| {
+    query_words(query).into_iter().all(|word| {
         let word = word.to_lowercase();
         if let Some(tag) = word.strip_prefix("tag:") {
-            return entry_tags(e, p).iter().any(|(k, t)| t.to_lowercase().contains(tag) || k.ends_with(tag));
+            return entry_tags(e, p).iter().any(|(k, t)| t.to_lowercase().contains(tag) || k.ends_with(tag))
+                || (tag == "без категории" && !entry_tags(e, p).iter().any(|(k, _)| k.starts_with("cat:")));
         }
         match word.as_str() {
             "is:fav" | "is:favorite" => p.is_favorite(e),
@@ -328,6 +351,14 @@ pub fn matches_query(e: &ModEntry, p: &Personal, query: &str) -> bool {
             "is:problem" => is_problem(e),
             "side:client" => e.server_side == "unsupported",
             "side:server" => e.client_side == "unsupported",
+            "side:both" => e.client_side == "required" && e.server_side == "required",
+            "side:any" => {
+                !e.client_side.is_empty()
+                    && !e.server_side.is_empty()
+                    && e.client_side != "unsupported"
+                    && e.server_side != "unsupported"
+                    && !(e.client_side == "required" && e.server_side == "required")
+            }
             _ => text.contains(&word),
         }
     })
@@ -481,5 +512,16 @@ mod tests {
         assert_eq!(format_size(176 * 1024), "176 КБ");
         assert_eq!(format_size(3_460_000), "3,3 МБ");
         assert_eq!(format_date("2026-09-06T10:00:00Z"), "06.09.2026");
+    }
+
+    #[test]
+    fn quoted_query() {
+        assert_eq!(query_words(r#"tag:"без категории"  sodium"#), ["tag:без категории", "sodium"]);
+        let p = Personal::default();
+        let plain = ModEntry { name: "Plain".into(), file_name: "plain.jar".into(), ..Default::default() };
+        assert!(matches_query(&plain, &p, r#"tag:"без категории""#));
+        let both = ModEntry { client_side: "required".into(), server_side: "required".into(), ..plain.clone() };
+        assert!(matches_query(&both, &p, "side:both"));
+        assert!(!matches_query(&both, &p, "side:any"));
     }
 }

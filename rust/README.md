@@ -61,7 +61,14 @@ mmu rollback <папка>               откатить последнее из
 | `updater.install_mod` | `mmu-core::install` | ✅ параллельное скачивание, проверка хеша, возврат при сбое |
 | `game_detection` | `mmu-core::detect` | 🟡 Prism (mmc-pack.json), папка versions; нет остальных лаунчеров |
 | `cli` | `mmu-cli` | 🟡 check / update / rollback / detect |
-| окно | `mmu-gui` | 🟡 выбор сборки Prism, проверка, обновление, откат |
+| `config.py` | `mmu-core::config` | ✅ тот же config.json; alpha хранит копию в `%LOCALAPPDATA%\MinecraftModUpdater\alpha` |
+| `content.py` | `mmu-core::content` | ✅ моды, шейдеры, ресурспаки, датапаки (по мирам) |
+| `view_model.py`, `query.py` | `mmu-core::view` | ✅ группы, фильтры, метки, поиск (`tag:`, `is:`, `side:`), сортировка |
+| каталог, зависимости при установке | `mmu-core::catalog` | ✅ подбор версии, обязательные зависимости, установка журналом |
+| `stats.py`, `launch_history.stats` | `mmu-core::stats` | ✅ |
+| главное окно, «Моды» | `mmu-gui` | ✅ список с иконками, панель мода, меню, массовые действия, заметки, избранное |
+| «Каталог» | `mmu-gui` | 🟡 Modrinth: 4 типа контента, панель с галереей, установка; сборки — позже |
+| «История», «Журнал», «Настройки», «Статистика» | `mmu-gui` | 🟡 настройки — основные; нет акцента, масштаба, трея |
 
 ## План переноса
 

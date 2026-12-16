@@ -109,6 +109,7 @@ pub fn index_content(dir: &Path, content: Content, progress: &dyn Fn(&str)) -> R
             client_side: String::new(),
             server_side: String::new(),
             categories: Vec::new(),
+            project_updated: String::new(),
             icon_url: None,
             installed: None,
             latest: None,
@@ -223,6 +224,7 @@ pub fn scan(mods_dir: &Path, options: &ScanOptions, client: &Client, progress: &
             entry.client_side = project.client_side.clone();
             entry.server_side = project.server_side.clone();
             entry.categories = project.categories.clone();
+            entry.project_updated = project.updated.clone();
         }
         if entry.status != Status::UpToDate {
             continue;

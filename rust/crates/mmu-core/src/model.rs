@@ -130,6 +130,8 @@ pub struct ModEntry {
     pub client_side: String,
     pub server_side: String,
     pub categories: Vec<String>,
+    /// Последнее обновление проекта на Modrinth (ISO 8601) — по нему видны заброшенные моды
+    pub project_updated: String,
     #[serde(skip)]
     pub installed: Option<Version>,
     #[serde(skip)]
