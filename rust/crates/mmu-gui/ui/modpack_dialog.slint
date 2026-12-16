@@ -1,0 +1,159 @@
+// Установка готовой сборки: название, куда ставить (Prism / MultiMC / папка), что внутри.
+// Загрузки сборок — карточки над уведомлениями: ход, отмена, «Повторить» для не скачавшихся файлов.
+
+import { ComboBox } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Icon, Btn, Card, Field, Check } from "widgets.slint";
+
+export struct JobItem {
+    id: int,
+    title: string,
+    text: string,
+    // 0…1; меньше нуля — ход неизвестен
+    progress: float,
+    // 0 — ждёт, 1 — идёт, 2 — готово, 3 — ошибка, 4 — частично (можно повторить)
+    state: int,
+}
+
+export component ModpackDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> info;
+    in property <bool> preparing;
+    in property <[string]> targets;
+    in property <bool> folder-chosen;
+    in property <string> hint;
+    in property <string> error;
+    in property <bool> can-install;
+    in-out property <string> name;
+    in-out property <int> target-index;
+    in-out property <string> folder;
+    in-out property <bool> own-folder;
+    callback target-chosen(int);
+    callback browse();
+    callback install();
+    callback cancel();
+
+    background: #00000099;
+    TouchArea { }
+
+    Card {
+        width: 560px;
+        height: layout.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        layout := VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+            Text { text: "Установка сборки"; color: Theme.text-muted; font-size: 13px; }
+            Text { text: root.title; color: Theme.text; font-size: 20px; font-weight: 700; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                if root.preparing: Icon { source: @image-url("icons/refresh.svg"); tint: Theme.text-muted; y: 2px; }
+                Text { text: root.info; color: Theme.text-muted; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            Rectangle { height: 4px; }
+            Text { text: "Название"; color: Theme.text-muted; font-size: 13px; }
+            Field { text <=> root.name; placeholder: "Название сборки"; }
+            Text { text: "Куда поставить"; color: Theme.text-muted; font-size: 13px; }
+            ComboBox {
+                model: root.targets;
+                current-index <=> root.target-index;
+                selected => { root.target-chosen(self.current-index); }
+            }
+            if root.folder-chosen: HorizontalLayout {
+                spacing: 8px;
+                Field { horizontal-stretch: 1; text <=> root.folder; placeholder: "Папка для сборки"; }
+                Btn { has-icon: true; icon: @image-url("icons/folder.svg"); text: "Обзор…"; clicked => { root.browse(); } }
+            }
+            if root.folder-chosen: HorizontalLayout {
+                spacing: 10px;
+                Check { checked <=> root.own-folder; y: 1px; }
+                Text { text: "Создать внутри папку с названием сборки"; color: Theme.text; vertical-alignment: center; }
+            }
+            if root.hint != "": Text { text: root.hint; color: Theme.text-faint; font-size: 12.5px; wrap: word-wrap; }
+            if root.error != "": Text { text: root.error; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                padding-top: 8px;
+                alignment: end;
+                Btn { text: "Отмена"; clicked => { root.cancel(); } }
+                Btn {
+                    kind: 1;
+                    text: "Установить";
+                    enabled: root.can-install;
+                    clicked => { root.install(); }
+                }
+            }
+        }
+    }
+}
+
+export component JobCard inherits Rectangle {
+    in property <JobItem> job;
+    callback cancel(int);
+    callback retry(int);
+    callback close(int);
+    callback open(int);
+    height: col.preferred-height + 24px;
+    border-radius: Theme.radius;
+    background: Theme.surface2;
+    border-width: 1px;
+    border-color: job.state == 3 ? Theme.danger.transparentize(50%) : job.state == 2 ? Theme.accent.transparentize(50%) : Theme.border-strong;
+    drop-shadow-blur: 12px;
+    drop-shadow-color: #00000060;
+    col := VerticalLayout {
+        x: 12px;
+        y: 12px;
+        width: parent.width - 24px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Icon {
+                source: job.state == 2 ? @image-url("icons/check_circle.svg") : job.state >= 3 ? @image-url("icons/alert.svg") : @image-url("icons/download.svg");
+                tint: job.state == 2 ? Theme.accent : job.state >= 3 ? Theme.warning : Theme.text-muted;
+                y: 2px;
+            }
+            Text { text: root.job.title; color: Theme.text; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
+            if job.state <= 1: Text {
+                text: "Отменить";
+                color: c-touch.has-hover ? Theme.danger : Theme.text-muted;
+                font-size: 12.5px;
+                c-touch := TouchArea { mouse-cursor: pointer; clicked => { root.cancel(root.job.id); } }
+            }
+            if job.state == 2: Text {
+                text: "Открыть";
+                color: o-touch.has-hover ? Theme.accent-hover : Theme.accent;
+                font-size: 12.5px;
+                o-touch := TouchArea { mouse-cursor: pointer; clicked => { root.open(root.job.id); } }
+            }
+            if job.state == 4: Text {
+                text: "Повторить";
+                color: r-touch.has-hover ? Theme.accent-hover : Theme.accent;
+                font-size: 12.5px;
+                r-touch := TouchArea { mouse-cursor: pointer; clicked => { root.retry(root.job.id); } }
+            }
+            if job.state >= 2: Icon {
+                source: @image-url("icons/x.svg");
+                width: 14px;
+                height: 14px;
+                y: 2px;
+                tint: x-touch.has-hover ? Theme.text : Theme.text-faint;
+                x-touch := TouchArea { mouse-cursor: pointer; clicked => { root.close(root.job.id); } }
+            }
+        }
+        if job.state == 1: Rectangle {
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.surface3;
+            Rectangle {
+                x: 0;
+                width: parent.width * max(0.03, min(1, root.job.progress));
+                border-radius: 2px;
+                background: Theme.accent;
+                animate width { duration: 200ms; }
+            }
+        }
+        Text { text: root.job.text; color: Theme.text-muted; font-size: 12px; wrap: word-wrap; }
+    }
+}

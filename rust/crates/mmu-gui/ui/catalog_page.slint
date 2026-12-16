@@ -211,8 +211,9 @@ export component CatalogPage inherits Rectangle {
     callback more();
     callback panel-close();
     callback open-page(string);
+    callback from-file();
 
-    property <string> install-text: root.content-index == 4 ? "Установить" : "Установить";
+    property <string> install-text: "Установить";
 
     background: Theme.bg;
     VerticalLayout {
@@ -232,6 +233,14 @@ export component CatalogPage inherits Rectangle {
             TabBtn { text: "Ресурспаки"; icon: @image-url("icons/image.svg"); active: root.content-index == 2; clicked => { root.content-chosen(2); } }
             TabBtn { text: "Датапаки"; icon: @image-url("icons/code.svg"); active: root.content-index == 3; clicked => { root.content-chosen(3); } }
             TabBtn { text: "Сборки"; icon: @image-url("icons/layers.svg"); active: root.content-index == 4; clicked => { root.content-chosen(4); } }
+            if root.content-index == 4: Rectangle { horizontal-stretch: 1; }
+            if root.content-index == 4: Btn {
+                height: 34px;
+                has-icon: true;
+                icon: @image-url("icons/import.svg");
+                text: "Из файла .mrpack…";
+                clicked => { root.from-file(); }
+            }
         }
         HorizontalLayout {
             spacing: 10px;

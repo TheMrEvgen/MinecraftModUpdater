@@ -4,8 +4,9 @@ import { Icon, Btn, NavItem, Card, SectionTitle, Field, MenuRow } from "widgets.
 import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
+import { ModpackDialog, JobCard, JobItem } from "modpack_dialog.slint";
 
-export { Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar }
+export { Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem }
 
 export struct ProfileItem {
     name: string,
@@ -544,6 +545,22 @@ export component AppWindow inherits Window {
     in property <string> confirm-ok: "OK";
     in property <bool> confirm-danger;
     in property <[ToastData]> toasts;
+    in property <[JobItem]> jobs;
+
+    // Установка сборки
+    in property <bool> mp-visible;
+    in property <string> mp-title;
+    in property <string> mp-info;
+    in property <bool> mp-preparing;
+    in property <[string]> mp-targets;
+    in property <bool> mp-folder-chosen;
+    in property <string> mp-hint;
+    in property <string> mp-error;
+    in property <bool> mp-can-install;
+    in-out property <string> mp-name;
+    in-out property <int> mp-target;
+    in-out property <string> mp-folder;
+    in-out property <bool> mp-own-folder;
 
     callback profile-chosen(int);
     callback add-profile();
@@ -582,6 +599,7 @@ export component AppWindow inherits Window {
     callback cat-more();
     callback cat-panel-close();
     callback cat-open-page(string);
+    callback cat-from-file();
     callback stats-filter(string);
     callback stats-open-mod(string);
     callback stats-replace(string);
@@ -599,6 +617,14 @@ export component AppWindow inherits Window {
     callback profile-save(ProfileForm);
     callback profile-remove();
     callback profile-cancel();
+    callback mp-target-chosen(int);
+    callback mp-browse();
+    callback mp-install();
+    callback mp-cancel();
+    callback job-cancel(int);
+    callback job-retry(int);
+    callback job-close(int);
+    callback job-open(int);
     callback confirm-ok-clicked();
     callback confirm-cancel();
 
@@ -697,6 +723,7 @@ export component AppWindow inherits Window {
                 more => { root.cat-more(); }
                 panel-close => { root.cat-panel-close(); }
                 open-page(id) => { root.cat-open-page(id); }
+                from-file => { root.cat-from-file(); }
             }
             if root.page == 2: HistoryPage {
                 items: root.history;
@@ -743,6 +770,13 @@ export component AppWindow inherits Window {
         y: parent.height - self.preferred-height - 20px;
         width: 400px;
         spacing: 8px;
+        for j in root.jobs: JobCard {
+            job: j;
+            cancel(id) => { root.job-cancel(id); }
+            retry(id) => { root.job-retry(id); }
+            close(id) => { root.job-close(id); }
+            open(id) => { root.job-open(id); }
+        }
         for t in root.toasts: Rectangle {
             height: toast-text.preferred-height + 24px;
             border-radius: Theme.radius;
@@ -771,6 +805,25 @@ export component AppWindow inherits Window {
         save(f) => { root.profile-save(f); }
         remove => { root.profile-remove(); }
         cancel => { root.profile-cancel(); }
+    }
+
+    if root.mp-visible: ModpackDialog {
+        title: root.mp-title;
+        info: root.mp-info;
+        preparing: root.mp-preparing;
+        targets: root.mp-targets;
+        folder-chosen: root.mp-folder-chosen;
+        hint: root.mp-hint;
+        error: root.mp-error;
+        can-install: root.mp-can-install;
+        name <=> root.mp-name;
+        target-index <=> root.mp-target;
+        folder <=> root.mp-folder;
+        own-folder <=> root.mp-own-folder;
+        target-chosen(i) => { root.mp-target-chosen(i); }
+        browse => { root.mp-browse(); }
+        install => { root.mp-install(); }
+        cancel => { root.mp-cancel(); }
     }
 
     if root.confirm-visible: ConfirmDialog {

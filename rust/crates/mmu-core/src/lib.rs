@@ -24,6 +24,7 @@ pub mod install;
 pub mod jar;
 pub mod launch;
 pub mod model;
+pub mod modpack;
 pub mod modrinth;
 pub mod ops;
 pub mod scan;

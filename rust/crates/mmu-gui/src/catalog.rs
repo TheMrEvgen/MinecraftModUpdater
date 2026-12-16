@@ -281,7 +281,7 @@ impl App {
             id: hit.project_id.as_str().into(),
             title: hit.title.as_str().into(),
             author: hit.author.as_str().into(),
-            description: hit.description.as_str().into(),
+            description: hit.description.split_whitespace().collect::<Vec<_>>().join(" ").into(),
             downloads: format_count(hit.downloads).into(),
             tags: unique.iter().take(4).copied().collect::<Vec<_>>().join(" · ").into(),
             has_icon: icon.is_some(),
@@ -296,7 +296,7 @@ impl App {
     pub fn refresh_hits(&mut self) {
         let installed = match self.catalog.content() {
             Some(c) => self.installed_ids(c),
-            None => HashSet::new(),
+            None => self.installed_modpacks(),
         };
         let rows: Vec<HitRow> = self.catalog.hits.iter().map(|h| self.hit_row(h, &installed)).collect();
         for hit in &self.catalog.hits {
@@ -351,7 +351,10 @@ impl App {
     pub fn catalog_select(&mut self, id: &str) {
         let Some(hit) = self.catalog.hits.iter().find(|h| h.project_id == id).cloned() else { return };
         self.catalog.selected = Some(id.to_string());
-        let installed = self.catalog.content().map(|c| self.installed_ids(c)).unwrap_or_default();
+        let installed = match self.catalog.content() {
+            Some(c) => self.installed_ids(c),
+            None => self.installed_modpacks(),
+        };
         let icon = self.icons.get(id).cloned();
         let updated = view::format_date(&hit.date_modified);
         let ui = ui_of(self);
@@ -437,7 +440,8 @@ impl App {
 
     pub fn catalog_install(&mut self, id: &str) {
         let Some(content) = self.catalog.content() else {
-            self.toast("Установка готовых сборок переносится следующим этапом — пока поставьте её в Python-версии", 2);
+            let title = self.catalog.hits.iter().find(|h| h.project_id == id).map(|h| h.title.clone()).unwrap_or_default();
+            self.open_modpack(id, &title);
             return;
         };
         let Some(dir) = self.content_dir_for(content) else {
@@ -605,6 +609,14 @@ pub fn connect(ui: &AppWindow) {
     ui.on_cat_hit_clicked(|id| { with_app(|a| a.catalog_select(&id)); });
     ui.on_cat_install(|id| { with_app(|a| a.catalog_install(&id)); });
     ui.on_cat_more(|| { with_app(|a| a.catalog_search(true)); });
+    ui.on_cat_from_file(|| {
+        with_app(|a| {
+            let file = rfd::FileDialog::new().set_title("Файл сборки").add_filter("Сборка Modrinth", &["mrpack"]).pick_file();
+            if let Some(path) = file {
+                a.open_modpack_file(&path);
+            }
+        });
+    });
     ui.on_cat_panel_close(|| {
         with_app(|a| {
             a.catalog.selected = None;

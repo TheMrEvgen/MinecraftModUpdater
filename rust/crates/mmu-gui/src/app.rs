@@ -83,6 +83,7 @@ pub struct App {
     pub(crate) banner_closed: bool,
     pub(crate) history: Vec<transaction::Stored>,
     pub(crate) catalog: crate::catalog::CatalogState,
+    pub(crate) modpacks: crate::modpacks::ModpackState,
 }
 
 pub(crate) fn ui_of(app: &App) -> AppWindow {
@@ -100,7 +101,7 @@ impl App {
         }
     }
 
-    fn save_config(&mut self) {
+    pub(crate) fn save_config(&mut self) {
         if let Err(e) = self.config.save() {
             self.log(&format!("Не удалось сохранить настройки: {e:#}"));
         }
@@ -161,7 +162,7 @@ impl App {
 
     // ------------------------------------------------------------------ Сборки
 
-    fn refresh_profiles(&self) {
+    pub(crate) fn refresh_profiles(&self) {
         let ui = ui_of(self);
         let items: Vec<ProfileItem> = self
             .config
@@ -991,7 +992,7 @@ impl App {
         self.open_profile();
     }
 
-    fn drop_placeholder(&mut self) {
+    pub(crate) fn drop_placeholder(&mut self) {
         let empty = self.config.profiles.get("Default").map(|p| p.mods_path.is_empty()).unwrap_or(false);
         if empty && self.config.profiles.len() == 1 {
             self.config.profiles.shift_remove("Default");
@@ -1233,6 +1234,7 @@ pub fn init(ui: &AppWindow) {
         banner_closed: false,
         history: Vec::new(),
         catalog: crate::catalog::CatalogState::new(),
+        modpacks: crate::modpacks::ModpackState::new(),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1319,6 +1321,7 @@ pub fn init(ui: &AppWindow) {
 
     crate::catalog::connect(ui);
     crate::stats::connect(ui);
+    crate::modpacks::connect(ui);
     with_app(|a| {
         a.apply_theme();
         a.log(&format!("Minecraft Mod Updater {} (alpha) запущен", mmu_core::VERSION));
@@ -1327,6 +1330,11 @@ pub fn init(ui: &AppWindow) {
 }
 
 /// Открывает сборку по пути из командной строки (для проверки и ярлыков).
+/// Файл .mrpack из аргументов запуска.
+pub fn open_modpack_file(path: &Path) {
+    with_app(|a| a.open_modpack_file(path));
+}
+
 /// Уведомление при запуске (аргументы, которые новая версия пока не умеет).
 pub fn notice(text: &str) {
     with_app(|a| a.toast(text, 2));
