@@ -294,7 +294,7 @@ pub fn uninstall(paths: &InstallPaths, remove_data: bool, schedule_exe_removal: 
     if remove_data {
         let _ = fs::remove_dir_all(config::data_dir());
         // Папка Python-версии (в ней и alpha) — только для настоящей папки данных, не песочницы
-        if std::env::var_os("MODUPDATER_ALPHA_DIR").is_none() {
+        if !config::sandboxed() {
             if let Some(dir) = config::python_data_dir() {
                 let _ = fs::remove_dir_all(dir);
             }

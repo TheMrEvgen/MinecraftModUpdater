@@ -95,7 +95,7 @@ pub fn entry_link_key(entry: &ModEntry) -> String {
 }
 
 pub fn links_path() -> PathBuf {
-    config::data_dir().join("github_links.json")
+    config::data_dir().join(config::GITHUB_LINKS)
 }
 
 pub fn cache_path() -> PathBuf {

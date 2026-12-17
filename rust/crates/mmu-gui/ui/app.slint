@@ -513,9 +513,9 @@ component SettingsPage inherits Rectangle {
                     padding: 18px;
                     spacing: 10px;
                     SectionTitle { text: @tr("О ПРОГРАММЕ"); }
-                    Text { text: "Minecraft Mod Updater " + root.version + @tr(" — Rust-версия (alpha)"); color: Theme.text; }
+                    Text { text: "Minecraft Mod Updater " + root.version + @tr(" — Rust-версия"); color: Theme.text; }
                     Text {
-                        text: @tr("Настройки alpha хранятся отдельно от основной версии: ") + root.data-dir + @tr(". При первом запуске в них скопированы сборки и настройки Python-версии.");
+                        text: root.data-dir;
                         color: Theme.text-muted;
                         wrap: word-wrap;
                         font-size: 13px;

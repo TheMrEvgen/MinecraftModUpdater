@@ -128,7 +128,7 @@ impl App {
     pub fn log(&mut self, text: &str) {
         let line = format!("{}  {}", chrono::Local::now().format("%H:%M:%S"), text);
         self.log.push(line.as_str().into());
-        let path = config::data_dir().join("logs").join("alpha.log");
+        let path = config::data_dir().join("logs").join(if config::is_alpha_build() { "alpha.log" } else { "rust.log" });
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
@@ -1274,7 +1274,13 @@ impl App {
         ui.set_details_on_select(self.config.setting_bool("details_on_select", true));
         let parallel = self.config.setting_i64("parallel_downloads", 3);
         ui.set_parallel_index(PARALLEL.iter().position(|p| *p == parallel).unwrap_or(2) as i32);
-        ui.set_data_dir(config::data_dir().display().to_string().into());
+        let dir = config::data_dir().display().to_string();
+        let note = if config::is_alpha_build() {
+            tr!("Настройки alpha хранятся отдельно от основной версии: {0}. При первом запуске в них скопированы сборки и настройки Python-версии.", dir)
+        } else {
+            tr!("Сборки и настройки общие с Python-версией: {0}. Если вернуться на неё, всё останется на месте.", dir)
+        };
+        ui.set_data_dir(note.into());
         self.refresh_app_update();
         self.load_background_settings();
     }
@@ -1546,7 +1552,7 @@ pub fn init(ui: &AppWindow) {
     crate::background::connect(ui);
     with_app(|a| {
         a.apply_theme();
-        a.log(&tr!("Minecraft Mod Updater {0} (alpha) запущен", mmu_core::VERSION));
+        a.log(&tr!("Minecraft Mod Updater {0} (Rust) запущен", mmu_core::VERSION));
         a.open_profile();
         a.app_update_startup();
         a.game_watch_start();

@@ -1,4 +1,4 @@
-//! Окно Minecraft Mod Updater (alpha). Разметка — ui/*.slint, логика — app.rs.
+//! Окно Minecraft Mod Updater (Rust-версия). Разметка — ui/*.slint, логика — app.rs.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

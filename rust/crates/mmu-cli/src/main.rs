@@ -23,7 +23,7 @@ const EXIT_USAGE: u8 = 2;
 const EXIT_LOCKED: u8 = 3;
 
 #[derive(Parser)]
-#[command(name = "mmu", version = mmu_core::VERSION, about = "Minecraft Mod Updater — консольная версия (alpha)")]
+#[command(name = "mmu", version = mmu_core::VERSION, about = "Minecraft Mod Updater — консольная версия")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
