@@ -84,12 +84,13 @@ export component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> dropdown: false;
     in property <bool> clickable: dropdown;
+    in property <bool> warning;
     callback clicked();
     height: 28px;
     border-radius: 14px;
-    background: touch.has-hover && clickable ? Theme.surface3 : Theme.surface2;
+    background: warning ? Theme.tone(2).transparentize(touch.has-hover ? 75% : 85%) : touch.has-hover && clickable ? Theme.surface3 : Theme.surface2;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: warning ? Theme.tone(2).transparentize(40%) : Theme.border;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;

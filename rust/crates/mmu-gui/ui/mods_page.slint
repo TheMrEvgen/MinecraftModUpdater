@@ -367,6 +367,10 @@ export component ModsPage inherits Rectangle {
     in property <string> profile-name;
     in property <string> game-version;
     in property <string> loader-title;
+    in property <bool> loader-update;
+    callback loader-clicked();
+    in property <bool> bisect-auto-available;
+    in property <bool> bisect-auto-running;
     in property <int> channel-index;
     in property <string> path;
     in property <string> files-info;
@@ -472,7 +476,7 @@ export component ModsPage inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             Chip { text: "Minecraft " + root.game-version; }
-            Chip { text: root.loader-title; }
+            Chip { text: root.loader-title; clickable: true; warning: root.loader-update; clicked => { root.loader-clicked(); } }
             channel-chip := Chip {
                 text: root.channel-index == 0 ? @tr("Только релизы") : root.channel-index == 1 ? @tr("Релизы и бета") : @tr("Все версии");
                 dropdown: true;
@@ -544,9 +548,11 @@ export component ModsPage inherits Rectangle {
                 spacing: 8px;
                 Icon { source: @image-url("icons/box_search.svg"); tint: Theme.tone(root.bisect-done ? 1 : 0); y: 6px; }
                 Text { text: root.bisect-text; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
-                if !root.bisect-done: Btn { kind: 1; text: @tr("Проблема осталась"); clicked => { root.bisect("yes"); } }
-                if !root.bisect-done: Btn { text: @tr("Проблемы нет"); clicked => { root.bisect("no"); } }
-                if !root.bisect-done: Btn { kind: 2; text: @tr("Прервать"); clicked => { root.bisect("cancel"); } }
+                if !root.bisect-done && !root.bisect-auto-running: Btn { kind: 1; text: @tr("Проблема осталась"); clicked => { root.bisect("yes"); } }
+                if !root.bisect-done && !root.bisect-auto-running: Btn { text: @tr("Проблемы нет"); clicked => { root.bisect("no"); } }
+                if !root.bisect-done && !root.bisect-auto-running && root.bisect-auto-available: Btn { text: @tr("Автоматически"); clicked => { root.bisect("auto"); } }
+                if !root.bisect-done && !root.bisect-auto-running: Btn { kind: 2; text: @tr("Прервать"); clicked => { root.bisect("cancel"); } }
+                if root.bisect-auto-running: Btn { kind: 2; text: @tr("Остановить"); clicked => { root.bisect("stop-auto"); } }
                 if root.bisect-done: Btn { kind: 1; text: @tr("Выключить его"); clicked => { root.bisect("keep"); } }
                 if root.bisect-done: Btn { text: @tr("Вернуть всё"); clicked => { root.bisect("restore"); } }
             }

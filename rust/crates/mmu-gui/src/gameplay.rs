@@ -40,7 +40,7 @@ impl App {
         self.game.running
     }
 
-    fn mods_dir(&self) -> Option<PathBuf> {
+    pub(crate) fn mods_dir(&self) -> Option<PathBuf> {
         self.content_dir_for(Content::Mods)
     }
 
@@ -199,11 +199,8 @@ impl App {
             }
         };
         ui.set_crash_summary(report.summary.join("\n").into());
-        let mut fixes: Vec<SharedString> = report.diagnosis.iter().map(|d| SharedString::from(d.text.as_str())).collect();
-        if !report.diagnosis.is_empty() {
-            fixes.push(tr!("Это не ошибка мода — выключать моды не нужно, исправьте настройку лаунчера или загрузчик.").into());
-        }
-        ui.set_crash_fixes(ModelRc::new(VecModel::from(fixes)));
+        ui.set_crash_fixes(ModelRc::new(VecModel::from(self.crash_fixes(&report))));
+        ui.set_crash_loader_problem(report.diagnosis.iter().any(|d| d.kind == "loader"));
         let suspects: Vec<CrashSuspect> = report
             .suspects
             .iter()
@@ -341,8 +338,28 @@ impl App {
              Понадобится около {0} запусков игры.\n\nМоды, которые нужны выключенным, выключаются вместе с ними — ложных \
              ошибок из-за зависимостей не будет. В конце всё вернётся как было.", steps);
         self.confirm(tr!("Поиск проблемного мода"), &text, tr!("Начать"), false, move |app| {
-            app.save_bisect(Some(&session));
-            app.apply_bisect_state(&session);
+            if !app.auto_bisect_available() {
+                app.save_bisect(Some(&session));
+                app.apply_bisect_state(&session);
+                return;
+            }
+            let text = tr!("Автоматически — программа сама запускает игру через {0}, ждёт главного меню или вылета, закрывает игру и делает следующий шаг. Подходит, если игра вылетает при запуске.\n\nВручную — игру запускаете вы и отвечаете кнопками. Подходит для любой проблемы, в том числе в мире.", app.config.profile().source_title());
+            let manual = session.clone();
+            app.confirm3(
+                tr!("Как проверять запуск?"),
+                &text,
+                tr!("Автоматически"),
+                tr!("Вручную"),
+                move |app| {
+                    app.save_bisect(Some(&session));
+                    app.apply_bisect_state(&session);
+                    app.start_auto_step();
+                },
+                move |app| {
+                    app.save_bisect(Some(&manual));
+                    app.apply_bisect_state(&manual);
+                },
+            );
         });
     }
 
@@ -380,8 +397,13 @@ impl App {
     pub fn refresh_bisect_banner(&self) {
         let ui = ui_of(self);
         let session = self.bisect_session().filter(|_| self.content == Content::Mods);
+        let auto = self.auto_bisect_status().filter(|_| session.is_some());
         let (text, done) = match &session {
             None => (String::new(), false),
+            Some(s) if auto.is_some() && !s.done() => (
+                tr!("Автоматический поиск — шаг {0} из ~{1}. Выключено модов: {2}, подозреваемых: {3}.\nСейчас: {4} Ничего нажимать не нужно.", s.step + 1, s.step + s.steps_left(), s.disabled_now.len(), s.suspects.len(), auto.unwrap_or("")),
+                false,
+            ),
             Some(s) if s.done() => {
                 let culprit = s.culprit().unwrap_or("");
                 let name = self.entries.iter().find(|e| jar::enabled_name(&e.file_name) == culprit).map(|e| e.name.clone()).unwrap_or(culprit.to_string());
@@ -394,10 +416,12 @@ impl App {
         };
         ui.set_bisect_text(text.into());
         ui.set_bisect_done(done);
+        ui.set_bisect_auto_running(auto.is_some() && !done);
+        ui.set_bisect_auto_available(self.auto_bisect_available());
     }
 
     pub fn bisect_action(&mut self, action: &str) {
-        let Some(mut session) = self.bisect_session() else {
+        let Some(session) = self.bisect_session() else {
             self.refresh_bisect_banner();
             return;
         };
@@ -407,10 +431,16 @@ impl App {
                     self.toast(tr!("Сначала закройте игру"), 2);
                     return;
                 }
-                session.answer(action == "yes");
-                self.save_bisect(Some(&session));
-                self.apply_bisect_state(&session);
+                self.bisect_answer(action == "yes");
             }
+            "auto" => {
+                if self.mods_dir().is_some_and(|d| game::game_running(&d)) {
+                    self.toast(tr!("Сначала закройте игру"), 2);
+                    return;
+                }
+                self.start_auto_step();
+            }
+            "stop-auto" => self.stop_auto_bisect(true),
             "keep" | "restore" => self.bisect_finish(&session, action == "keep"),
             "cancel" => {
                 self.confirm_or(
@@ -425,7 +455,16 @@ impl App {
         }
     }
 
+    /// Ответ на шаг поиска: осталась ли проблема.
+    pub(crate) fn bisect_answer(&mut self, problem_persists: bool) {
+        let Some(mut session) = self.bisect_session() else { return };
+        session.answer(problem_persists);
+        self.save_bisect(Some(&session));
+        self.apply_bisect_state(&session);
+    }
+
     fn bisect_finish(&mut self, session: &BisectSession, keep_culprit_disabled: bool) {
+        self.stop_auto_bisect(false);
         self.save_bisect(None);
         let mut names: HashSet<String> = session.original_disabled.iter().cloned().collect();
         let culprit = session.culprit().map(str::to_string);
@@ -460,6 +499,10 @@ impl App {
             return;
         }
         let running = game::game_running(&mods);
+        if self.auto_bisect_running() {
+            self.auto_bisect_poll(running);
+            return;
+        }
         let game_dir = self.config.profile().game_dir();
         if running && !self.game.running {
             self.game.running = true;

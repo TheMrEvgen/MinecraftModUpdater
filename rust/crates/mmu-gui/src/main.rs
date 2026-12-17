@@ -8,6 +8,7 @@ mod catalog;
 mod gameplay;
 mod icons;
 mod instance;
+mod launch_check;
 mod links;
 mod manual;
 mod modpack_tools;
@@ -56,9 +57,56 @@ fn parse_args(args: &[String]) -> Launch {
     }
 }
 
+/// Окно собрано без консоли: для консольного режима подключаемся к консоли того, кто запустил
+/// (cmd, PowerShell); вывод, перенаправленный в файл (планировщик), так и идёт в файл.
+#[cfg(windows)]
+fn attach_console() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process: u32) -> i32;
+        fn GetStdHandle(which: u32) -> isize;
+        fn SetStdHandle(which: u32, handle: isize) -> i32;
+        fn CreateFileW(name: *const u16, access: u32, share: u32, security: *const u8, disposition: u32, flags: u32, template: isize) -> isize;
+    }
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
+    const STD_ERROR_HANDLE: u32 = -12i32 as u32;
+    const GENERIC_READ_WRITE: u32 = 0x8000_0000 | 0x4000_0000;
+    const SHARE_READ_WRITE: u32 = 1 | 2;
+    const OPEN_EXISTING: u32 = 3;
+    // SAFETY: обычные вызовы WinAPI; строка CONOUT$ завершена нулём и живёт до конца вызова.
+    unsafe {
+        let valid = |h: isize| h != 0 && h != -1;
+        if valid(GetStdHandle(STD_OUTPUT_HANDLE)) {
+            return; // Вывод уже перенаправлен (в файл или канал)
+        }
+        if AttachConsole(ATTACH_PARENT_PROCESS) == 0 {
+            return;
+        }
+        let name: Vec<u16> = "CONOUT$".encode_utf16().chain(Some(0)).collect();
+        let console = CreateFileW(name.as_ptr(), GENERIC_READ_WRITE, SHARE_READ_WRITE, std::ptr::null(), OPEN_EXISTING, 0, 0);
+        if valid(console) {
+            SetStdHandle(STD_OUTPUT_HANDLE, console);
+            SetStdHandle(STD_ERROR_HANDLE, console);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn attach_console() {}
+
 fn main() -> Result<(), slint::PlatformError> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |flag: &str| args.iter().any(|a| a == flag);
+    // Консольный режим Python-версии: ModUpdater.exe --profile Server --update-all (планировщик, серверы)
+    if mmu_core::console::wants_console(&args) || has("--help") || has("-h") {
+        attach_console();
+        background::apply_language(&mmu_core::config::Config::load());
+        let mut out = std::io::stdout();
+        let code = mmu_core::console::run(&args, &mut out);
+        println!();
+        std::process::exit(code.into());
+    }
     let paths = installer::default_paths();
     // «Удалить» без вопросов (QuietUninstallString) — без окна
     if has("--uninstall") && has("--quiet") {

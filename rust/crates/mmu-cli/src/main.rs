@@ -2,6 +2,8 @@
 //!
 //! Коды возврата как у Python-версии: 0 — успех, 1 — часть модов не обновилась,
 //! 2 — ошибка параметров, 3 — файлы заняты (игра запущена).
+//!
+//! Понимает и флаги Python-версии (`--profile Server --update-all` и т.д., см. `mmu_core::console`).
 
 use mmu_core::tr;
 use std::path::{Path, PathBuf};
@@ -211,6 +213,10 @@ fn rollback(path: &Path) -> Result<u8> {
 fn main() -> ExitCode {
     let config = mmu_core::config::Config::load();
     mmu_core::i18n::set_language(config.settings.get("language").and_then(|v| v.as_str()).unwrap_or(mmu_core::i18n::DEFAULT_LANGUAGE));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if mmu_core::console::wants_console(&args) {
+        return ExitCode::from(mmu_core::console::run(&args, &mut std::io::stdout()));
+    }
     let cli = Cli::parse();
     let result = match &cli.command {
         Command::Detect { path } => {

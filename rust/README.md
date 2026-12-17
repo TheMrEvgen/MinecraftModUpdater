@@ -41,6 +41,19 @@ mmu rollback <папка>               откатить последнее из
 и `--loader`, канал — `--channel release|beta|alpha`. Коды возврата как у Python-версии: 0, 1 (часть не обновилась),
 2 (ошибка параметров), 3 (файлы заняты — игра запущена).
 
+Параметры консольного режима Python-версии работают и в `mmu.exe`, и в самой программе (`ModUpdater.exe --check`):
+
+```
+ModUpdater.exe --list-profiles
+ModUpdater.exe --profile "Моя сборка" --check [--fail-on-problems]
+ModUpdater.exe --profile "Моя сборка" --update-all [--no-deps] [--no-snapshot] [--force]
+ModUpdater.exe --game-dir "D:\server" --game-version 1.21.1 --loader fabric --update-all
+ModUpdater.exe --profile "Моя сборка" --content datapacks --world "Мир" --rollback
+```
+
+Коды возврата: 0 — успех, 1 — часть не обновилась, 2 — ошибка параметров, 3 — файлы заняты, 4 — проблемы в сборке
+(с `--fail-on-problems`). Полный список — `--help`.
+
 ## Совместимость с Python-версией
 
 - Бэкапы и журнал операций в том же формате (`mods/ModUpdater_Backups/transactions/…/manifest.json`):
@@ -80,7 +93,9 @@ alpha окно перехода отодвигает в `config.before-migration
       одна копия программы (повторный запуск передаёт файл или ссылку открытому окну);
 - [x] самообновление по выпускам `rust-v*` и удаление `ModUpdater.exe.old`, оставшегося после перехода;
 - [x] снимки, разбор краша, поиск виновника, запуск игры с наблюдением (история запусков);
-      пока без автоматического поиска (сам запускает игру) и без правки Java и памяти в лаунчере из разбора;
+      автоматический поиск (сам запускает игру через Prism/MultiMC), правка Java и памяти в лаунчере из разбора
+      и проверка перед «Играть», обновление загрузчика в сборке лаунчера;
+- [x] консольный режим Python-версии (`--check`, `--update-all`, `--rollback`, `--list-profiles` и параметры);
 - [x] английский язык, трей, автозапуск, фоновая проверка; акцентный цвет и масштаб интерфейса;
 - [x] своя папка настроек вместо `alpha`: бета и стабильная работают в общей с Python-версией папке, первый запуск
       забирает из `alpha` сборки и связи с GitHub, которых там нет (alpha-выпуски по-прежнему держат свою копию).
@@ -105,7 +120,8 @@ alpha окно перехода отодвигает в `config.before-migration
 | `installer`, `single_instance` | `mmu-core::installer`, `mmu-gui` | ✅ ярлыки, реестр, удаление, ссылки `modupdater://`, одна копия |
 | `self_update` | `mmu-core::self_update` | ✅ выпуски `rust-v*`, SHA-256, замена .exe, уборка `*.old` |
 | `crash_analysis`, `bisect_session`, `launch_history`, снимки `updater` | `mmu-core::crash`, `bisect`, `game`, `snapshots` | ✅ тот же формат снимков и `profile["bisect"]` |
-| `cli` | `mmu-cli` | 🟡 check / update / rollback / detect |
+| `cli` | `mmu-core::console`, `mmu-cli` | ✅ параметры и коды возврата Python-версии (и в `mmu.exe`, и в окне), плюс check / update / rollback / detect |
+| `java_check`, `loader_check`, `launcher_pack` | `mmu-core::launch_settings`, `loader_check`, `launcher` | ✅ Java и память в instance.cfg и launcher_profiles.json с копией, загрузчик по требованиям модов, версии в mmc-pack.json |
 | `config.py` | `mmu-core::config` | ✅ тот же config.json в `%LOCALAPPDATA%\MinecraftModUpdater`; alpha-выпуски — копия в `…\alpha` |
 | `content.py` | `mmu-core::content` | ✅ моды, шейдеры, ресурспаки, датапаки (по мирам) |
 | `view_model.py`, `query.py` | `mmu-core::view` | ✅ группы, фильтры, метки, поиск (`tag:`, `is:`, `side:`), сортировка |

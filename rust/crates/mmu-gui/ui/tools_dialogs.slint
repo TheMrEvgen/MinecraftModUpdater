@@ -118,6 +118,14 @@ export component TextDialog inherits Rectangle {
     }
 }
 
+// Причина не в модах: текст, подсказка и кнопка исправления (action пусто — исправить можно только вручную)
+export struct CrashFix {
+    text: string,
+    hint: string,
+    label: string,
+    action: string,
+}
+
 export struct CrashSuspect {
     key: string,
     name: string,
@@ -130,10 +138,12 @@ export component CrashDialog inherits Rectangle {
     in property <[string]> files;
     in-out property <int> file-index;
     in property <string> summary;
-    in property <[string]> fixes;
+    in property <[CrashFix]> fixes;
     in property <[CrashSuspect]> suspects;
     in property <bool> busy;
+    in property <bool> loader-problem;
     callback file-chosen(int);
+    callback fix(string);
     callback suspect-action(string, string);
     callback open-file();
     callback bisect();
@@ -170,13 +180,31 @@ export component CrashDialog inherits Rectangle {
                 wrap: word-wrap;
                 font-size: 12px;
             }
-            for fix in root.fixes: HorizontalLayout {
-                spacing: 8px;
-                Icon { source: @image-url("icons/alert.svg"); tint: Theme.warning; width: 16px; height: 16px; y: 2px; }
-                Text { text: fix; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+            for fix in root.fixes: Rectangle {
+                border-radius: 8px;
+                background: Theme.warning.transparentize(88%);
+                border-width: 1px;
+                border-color: Theme.warning.transparentize(60%);
+                HorizontalLayout {
+                    padding: 10px;
+                    spacing: 10px;
+                    Icon { source: @image-url("icons/alert.svg"); tint: Theme.warning; width: 16px; height: 16px; y: 2px; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: fix.text; color: Theme.text; font-weight: 600; wrap: word-wrap; }
+                        Text { text: fix.hint; color: Theme.text-muted; font-size: 12.5px; wrap: word-wrap; }
+                    }
+                    if fix.action != "": VerticalLayout {
+                        alignment: center;
+                        Btn { kind: 1; text: fix.label; clicked => { root.fix(fix.action); } }
+                    }
+                }
             }
             if root.files.length > 0 && !root.busy: Text {
-                text: root.suspects.length > 0 ? @tr("Подозреваемые моды") : @tr("Моды в ошибке не упоминаются — найдите виновника поиском проблемного мода.");
+                text: root.loader-problem
+                    ? @tr("Моды, которые названы в ошибке, исправны — им нужен загрузчик новее. Выключать их не нужно.")
+                    : root.suspects.length > 0 ? @tr("Подозреваемые моды") : @tr("Моды в ошибке не упоминаются — найдите виновника поиском проблемного мода.");
                 color: Theme.text-muted;
                 font-size: 13px;
                 wrap: word-wrap;

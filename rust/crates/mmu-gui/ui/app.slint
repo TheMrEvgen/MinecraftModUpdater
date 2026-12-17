@@ -5,7 +5,7 @@ import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
 import { ModpackDialog, PackTaskDialog, ManualFilesDialog, ManualRow, JobCard, JobItem } from "modpack_dialog.slint";
-import { TransferDialog, TextDialog, CrashDialog, CrashSuspect } from "tools_dialogs.slint";
+import { TransferDialog, TextDialog, CrashDialog, CrashSuspect, CrashFix } from "tools_dialogs.slint";
 
 export { Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
 
@@ -328,6 +328,9 @@ component SettingsPage inherits Rectangle {
     callback autostart-toggled(bool);
     callback background-interval-chosen(int);
     callback background-check-now();
+    in-out property <bool> auto-crash;
+    in-out property <int> bisect-timeout-index;
+    callback bisect-timeout-chosen(int);
     background: Theme.bg;
     ScrollView {
         VerticalLayout {
@@ -490,6 +493,29 @@ component SettingsPage inherits Rectangle {
             Card {
                 VerticalLayout {
                     padding: 18px;
+                    spacing: 2px;
+                    SectionTitle { text: @tr("ИГРА"); }
+                    SettingRow {
+                        title: @tr("Сразу открывать разбор, если игра вылетела");
+                        checked <=> root.auto-crash;
+                        toggled(v) => { root.setting-toggled("auto_crash_analysis", v); }
+                    }
+                    HorizontalLayout {
+                        min-height: 52px;
+                        Text { text: @tr("Автопоиск проблемного мода: ждать загрузку игры до"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                        ComboBox {
+                            width: 220px;
+                            model: [@tr("{0} мин", 2), @tr("{0} мин", 3), @tr("{0} мин", 5), @tr("{0} мин", 8), @tr("{0} мин", 12)];
+                            current-index <=> root.bisect-timeout-index;
+                            selected => { root.bisect-timeout-chosen(self.current-index); }
+                        }
+                    }
+                }
+            }
+
+            Card {
+                VerticalLayout {
+                    padding: 18px;
                     spacing: 6px;
                     SectionTitle { text: @tr("ОБНОВЛЕНИЕ ПРОГРАММЫ"); }
                     SettingRow {
@@ -619,8 +645,10 @@ component ConfirmDialog inherits Overlay {
     in property <string> text;
     in property <string> ok-text: "OK";
     in property <bool> danger;
+    in property <string> alt-text;
     callback ok();
     callback cancel();
+    callback alt();
     Card {
         width: 460px;
         height: layout.preferred-height;
@@ -636,6 +664,7 @@ component ConfirmDialog inherits Overlay {
                 padding-top: 8px;
                 alignment: end;
                 Btn { text: @tr("Отмена"); clicked => { root.cancel(); } }
+                if root.alt-text != "": Btn { text: root.alt-text; clicked => { root.alt(); } }
                 Btn { kind: root.danger ? 3 : 1; text: root.ok-text; clicked => { root.ok(); } }
             }
         }
@@ -726,6 +755,13 @@ export component AppWindow inherits Window {
     in-out property <bool> expand-deps;
     in-out property <bool> details-on-select;
     in-out property <int> parallel-index;
+    in-out property <bool> auto-crash;
+    in-out property <int> bisect-timeout-index;
+    callback bisect-timeout-chosen(int);
+    in property <bool> loader-update;
+    callback loader-clicked();
+    in property <bool> bisect-auto-available;
+    in property <bool> bisect-auto-running;
     in property <string> data-dir;
     in-out property <bool> app-update-check;
     in property <string> app-update-text;
@@ -762,6 +798,7 @@ export component AppWindow inherits Window {
     in property <string> confirm-text;
     in property <string> confirm-ok: "OK";
     in property <bool> confirm-danger;
+    in property <string> confirm-alt;
     in property <[ToastData]> toasts;
     in property <[JobItem]> jobs;
 
@@ -840,7 +877,9 @@ export component AppWindow inherits Window {
     in property <[string]> crash-files;
     in-out property <int> crash-file-index;
     in property <string> crash-summary;
-    in property <[string]> crash-fixes;
+    in property <[CrashFix]> crash-fixes;
+    in property <bool> crash-loader-problem;
+    callback crash-fix(string);
     in property <[CrashSuspect]> crash-suspects;
     in property <bool> crash-busy;
     callback crash-file-chosen(int);
@@ -890,6 +929,7 @@ export component AppWindow inherits Window {
     callback job-open(int);
     callback confirm-ok-clicked();
     callback confirm-cancel();
+    callback confirm-alt-clicked();
     // Перенос в другой лаунчер
     in property <bool> tr-visible;
     in property <string> tr-source;
@@ -938,6 +978,8 @@ export component AppWindow inherits Window {
                 profile-name: root.profile-name;
                 game-version: root.game-version;
                 loader-title: root.loader-title;
+                loader-update: root.loader-update;
+                loader-clicked => { root.loader-clicked(); }
                 channel-index: root.channel-index;
                 path: root.path;
                 files-info: root.files-info;
@@ -965,6 +1007,8 @@ export component AppWindow inherits Window {
                 banner: root.banner;
                 bisect-text: root.bisect-text;
                 bisect-done: root.bisect-done;
+                bisect-auto-available: root.bisect-auto-available;
+                bisect-auto-running: root.bisect-auto-running;
                 banner-tone: root.banner-tone;
                 edit-profile => { root.edit-profile(); }
                 play => { root.play(); }
@@ -1085,6 +1129,9 @@ export component AppWindow inherits Window {
                 autostart-toggled(v) => { root.autostart-toggled(v); }
                 background-interval-chosen(i) => { root.background-interval-chosen(i); }
                 background-check-now => { root.background-check-now(); }
+                auto-crash <=> root.auto-crash;
+                bisect-timeout-index <=> root.bisect-timeout-index;
+                bisect-timeout-chosen(i) => { root.bisect-timeout-chosen(i); }
             }
         }
     }
@@ -1216,6 +1263,8 @@ export component AppWindow inherits Window {
         file-index <=> root.crash-file-index;
         summary: root.crash-summary;
         fixes: root.crash-fixes;
+        loader-problem: root.crash-loader-problem;
+        fix(a) => { root.crash-fix(a); }
         suspects: root.crash-suspects;
         busy: root.crash-busy;
         file-chosen(i) => { root.crash-file-chosen(i); }
@@ -1230,7 +1279,9 @@ export component AppWindow inherits Window {
         text: root.confirm-text;
         ok-text: root.confirm-ok;
         danger: root.confirm-danger;
+        alt-text: root.confirm-alt;
         ok => { root.confirm-ok-clicked(); }
         cancel => { root.confirm-cancel(); }
+        alt => { root.confirm-alt-clicked(); }
     }
 }

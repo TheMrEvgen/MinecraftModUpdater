@@ -184,6 +184,40 @@ pub fn changed_mods(stored: &Stored, limit: usize) -> String {
     shown
 }
 
+/// PID процессов Java, запущенных для этой папки игры (по командной строке).
+pub fn find_game_processes(game_dir: &Path) -> Vec<u32> {
+    if !cfg!(windows) || game_dir.as_os_str().is_empty() {
+        return Vec::new();
+    }
+    let script = "Get-CimInstance Win32_Process -Filter \"Name like 'java%'\" | \
+        Where-Object { $_.CommandLine -like ('*' + $env:MU_GAME_DIR + '*') } | \
+        Select-Object -ExpandProperty ProcessId | ConvertTo-Json -Compress";
+    let mut command = std::process::Command::new("powershell");
+    command.args(["-NoProfile", "-NonInteractive", "-Command", script]).env("MU_GAME_DIR", game_dir.as_os_str());
+    crate::process::no_window(&mut command);
+    let Ok(output) = command.output() else { return Vec::new() };
+    match serde_json::from_slice::<Value>(&output.stdout) {
+        Ok(Value::Array(list)) => list.iter().filter_map(Value::as_u64).map(|p| p as u32).collect(),
+        Ok(Value::Number(n)) => n.as_u64().map(|p| vec![p as u32]).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+/// Закрывает игру этой сборки. Возвращает число завершённых процессов.
+pub fn stop_game(game_dir: &Path) -> usize {
+    let pids = find_game_processes(game_dir);
+    for pid in &pids {
+        let mut command = std::process::Command::new("taskkill");
+        command.args(["/PID", &pid.to_string(), "/T", "/F"]);
+        crate::process::no_window(&mut command);
+        let _ = command.output();
+    }
+    if !pids.is_empty() {
+        std::thread::sleep(std::time::Duration::from_millis(1500)); // Даём Windows освободить файлы модов
+    }
+    pids.len()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

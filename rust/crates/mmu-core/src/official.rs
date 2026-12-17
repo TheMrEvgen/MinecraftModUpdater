@@ -225,7 +225,7 @@ fn install_with_installer(
 }
 
 /// Запись launcher_profiles.json с копией прежнего файла. Возвращает путь копии.
-fn write(mc_dir: &Path, data: &Value) -> Result<PathBuf> {
+pub(crate) fn write(mc_dir: &Path, data: &Value) -> Result<PathBuf> {
     let path = profiles_path(mc_dir);
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S-%6f");
     let backup = mc_dir.join(format!("{PROFILES_FILE}.modupdater-{stamp}.bak"));

@@ -59,6 +59,14 @@ pub enum Channel {
 }
 
 impl Channel {
+    pub fn key(self) -> &'static str {
+        match self {
+            Channel::Release => "release",
+            Channel::Beta => "beta",
+            Channel::Alpha => "alpha",
+        }
+    }
+
     pub fn version_types(self) -> &'static [&'static str] {
         match self {
             Channel::Release => &["release"],

@@ -81,6 +81,8 @@ pub struct App {
     pub(crate) toasts: Rc<VecModel<ToastData>>,
     pub(crate) pending: Option<Pending>,
     pub(crate) pending_cancel: Option<Pending>,
+    /// Третья кнопка подтверждения (между «Отмена» и главной)
+    pub(crate) pending_alt: Option<Pending>,
     /// Сборки, найденные в лаунчерах (окно «Новая сборка»), и выбранная из них
     pub(crate) instances: Vec<mmu_core::launchers::Instance>,
     pub(crate) chosen_instance: Option<mmu_core::launchers::Instance>,
@@ -98,6 +100,7 @@ pub struct App {
     pub(crate) tools: crate::tools::ToolsState,
     pub(crate) app_update: crate::updates::UpdateState,
     pub(crate) game: crate::gameplay::GameState,
+    pub(crate) launch: crate::launch_check::LaunchState,
     pub(crate) background: crate::background::BackgroundState,
 }
 
@@ -148,7 +151,7 @@ impl App {
         self.push_toast(text, tone, label, seconds, Some(Box::new(action)));
     }
 
-    fn push_toast(&mut self, text: &str, tone: i32, label: &str, seconds: u64, action: Option<ToastAction>) {
+    pub(crate) fn push_toast(&mut self, text: &str, tone: i32, label: &str, seconds: u64, action: Option<ToastAction>) {
         self.log(text);
         self.toast_next += 1;
         let key = self.toast_next;
@@ -232,11 +235,11 @@ impl App {
         let profile = self.config.profile().clone();
         ui.set_profile_name(self.config.current_profile.as_str().into());
         ui.set_game_version(profile.game_version.as_str().into());
-        ui.set_loader_title(loader_title(profile.loader()).into());
         ui.set_channel_index(CHANNEL_KEYS.iter().position(|c| *c == profile.channel).unwrap_or(1) as i32);
         ui.set_content_index(Content::ALL.iter().position(|c| *c == self.content).unwrap_or(0) as i32);
         ui.set_details_visible(false);
         self.refresh_profiles();
+        self.loader_check_start();
 
         let dir = self.content_dir();
         ui.set_path(dir.as_ref().map(|d| d.display().to_string()).unwrap_or_default().into());
@@ -283,6 +286,11 @@ impl App {
     pub fn choose_profile(&mut self, index: usize) {
         let Some(name) = self.config.profiles.get_index(index).map(|(n, _)| n.clone()) else { return };
         if name == self.config.current_profile && ui_of(self).get_page() == 0 {
+            return;
+        }
+        if name != self.config.current_profile && self.auto_bisect_running() {
+            self.toast(tr!("Идёт автоматический поиск проблемного мода — остановите его, чтобы сменить сборку."), 2);
+            self.refresh_profiles();
             return;
         }
         self.config.current_profile = name;
@@ -677,10 +685,14 @@ impl App {
                 let updates = report.updates().count();
                 self.log(&tr!("Проверено: {0} файлов, обновлений {1}", report.entries.len(), updates));
                 self.entries = report.entries;
+                let mods = key.1 == Content::Mods;
                 self.checked_at.insert(key.clone());
                 self.results.insert(key, self.entries.clone());
                 self.checked.retain(|f| self.entries.iter().any(|e| &e.row_key() == f));
                 self.refresh_rows();
+                if mods {
+                    self.check_loader_requirements();
+                }
             }
             Err(e) => self.toast(&tr!("Проверка не удалась: {0}", format!("{:#}", e)), 3),
         }
@@ -983,8 +995,10 @@ impl App {
 
     pub(crate) fn confirm(&mut self, title: &str, text: &str, ok: &str, danger: bool, action: impl FnOnce(&mut App) + 'static) {
         self.pending_cancel = None;
+        self.pending_alt = None;
         self.pending = Some(Box::new(action));
         let ui = ui_of(self);
+        ui.set_confirm_alt(SharedString::new());
         ui.set_confirm_title(title.into());
         ui.set_confirm_text(text.into());
         ui.set_confirm_ok(ok.into());
@@ -1005,8 +1019,33 @@ impl App {
         self.pending_cancel = Some(Box::new(on_cancel));
     }
 
+    /// Подтверждение с третьей кнопкой: «Отмена», alt и главная ok.
+    pub(crate) fn confirm3(
+        &mut self,
+        title: &str,
+        text: &str,
+        ok: &str,
+        alt: &str,
+        action: impl FnOnce(&mut App) + 'static,
+        on_alt: impl FnOnce(&mut App) + 'static,
+    ) {
+        self.confirm(title, text, ok, false, action);
+        self.pending_alt = Some(Box::new(on_alt));
+        ui_of(self).set_confirm_alt(alt.into());
+    }
+
+    pub fn confirm_alt_answer(&mut self) {
+        ui_of(self).set_confirm_visible(false);
+        self.pending = None;
+        self.pending_cancel = None;
+        if let Some(on_alt) = self.pending_alt.take() {
+            defer(on_alt);
+        }
+    }
+
     pub fn confirm_answer(&mut self, ok: bool) {
         ui_of(self).set_confirm_visible(false);
+        self.pending_alt = None;
         let action = self.pending.take();
         let on_cancel = self.pending_cancel.take();
         match (ok, action, on_cancel) {
@@ -1185,6 +1224,7 @@ impl App {
         match action {
             "edit" => self.open_profile_dialog(Some(name)),
             "folder" => ops::open(&profile.mods_path),
+            "play" if name == self.config.current_profile => self.play(),
             "play" => self.play_profile(&profile),
             "remove" => self.profile_remove(Some(name)),
             "modpack-update" => self.modpack_update_open(&name),
@@ -1196,12 +1236,7 @@ impl App {
         }
     }
 
-    pub fn play(&mut self) {
-        let profile = self.config.profile().clone();
-        self.play_profile(&profile);
-    }
-
-    fn play_profile(&mut self, profile: &Profile) {
+    pub(crate) fn play_profile(&mut self, profile: &Profile) {
         match launch::launch(profile) {
             Ok(text) => {
                 self.toast(&text, 1);
@@ -1283,6 +1318,7 @@ impl App {
         ui.set_data_dir(note.into());
         self.refresh_app_update();
         self.load_background_settings();
+        self.load_game_settings();
     }
 
     pub fn page_chosen(&mut self, page: i32) {
@@ -1420,6 +1456,7 @@ pub fn init(ui: &AppWindow) {
         toasts,
         pending: None,
         pending_cancel: None,
+        pending_alt: None,
         instances: Vec::new(),
         chosen_instance: None,
         editing: None,
@@ -1433,6 +1470,7 @@ pub fn init(ui: &AppWindow) {
         tools: Default::default(),
         app_update: Default::default(),
         game: Default::default(),
+        launch: Default::default(),
         background: Default::default(),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
@@ -1543,6 +1581,10 @@ pub fn init(ui: &AppWindow) {
     });
     ui.on_confirm_ok_clicked(|| { with_app(|a| a.confirm_answer(true)); });
     ui.on_confirm_cancel(|| { with_app(|a| a.confirm_answer(false)); });
+    ui.on_confirm_alt_clicked(|| { with_app(|a| a.confirm_alt_answer()); });
+    ui.on_loader_clicked(|| { with_app(|a| a.loader_clicked()); });
+    ui.on_crash_fix(|action| { with_app(|a| a.crash_fix(&action)); });
+    ui.on_bisect_timeout_chosen(|i| { with_app(|a| a.set_bisect_timeout(i.max(0) as usize)); });
 
     crate::catalog::connect(ui);
     crate::stats::connect(ui);
