@@ -12,6 +12,7 @@ mod modpack_tools;
 mod modpacks;
 mod stats;
 mod tools;
+mod updates;
 
 use std::path::PathBuf;
 use std::time::Duration;

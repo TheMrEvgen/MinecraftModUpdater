@@ -95,6 +95,7 @@ pub struct App {
     pub(crate) manual: Option<crate::manual::ManualState>,
     /// Перенос в другой лаунчер и строка сборки
     pub(crate) tools: crate::tools::ToolsState,
+    pub(crate) app_update: crate::updates::UpdateState,
 }
 
 /// Что сделать по кнопке уведомления.
@@ -1263,6 +1264,7 @@ impl App {
         let parallel = self.config.setting_i64("parallel_downloads", 3);
         ui.set_parallel_index(PARALLEL.iter().position(|p| *p == parallel).unwrap_or(2) as i32);
         ui.set_data_dir(config::data_dir().display().to_string().into());
+        self.refresh_app_update();
     }
 
     pub fn page_chosen(&mut self, page: i32) {
@@ -1411,6 +1413,7 @@ pub fn init(ui: &AppWindow) {
         toast_next: 0,
         manual: None,
         tools: Default::default(),
+        app_update: Default::default(),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1495,6 +1498,7 @@ pub fn init(ui: &AppWindow) {
     ui.on_open_url(|u| ops::open(&u));
     ui.on_theme_chosen(|i| { with_app(|a| a.set_theme(i as usize)); });
     ui.on_setting_toggled(|k, v| { with_app(|a| a.setting_toggled(&k, v)); });
+    ui.on_app_update_run(|install| { with_app(|a| a.app_update_run(install)); });
     ui.on_parallel_chosen(|i| { with_app(|a| a.set_parallel(i as usize)); });
     ui.on_profile_browse(|| { with_app(|a| a.profile_browse()); });
     ui.on_profile_detect(|| { with_app(|a| a.profile_detect()); });
@@ -1519,6 +1523,7 @@ pub fn init(ui: &AppWindow) {
         a.apply_theme();
         a.log(&format!("Minecraft Mod Updater {} (alpha) запущен", mmu_core::VERSION));
         a.open_profile();
+        a.app_update_startup();
     });
 }
 

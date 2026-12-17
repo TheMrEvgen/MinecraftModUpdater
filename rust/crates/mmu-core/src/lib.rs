@@ -7,6 +7,7 @@
 //! - [`curseforge`] — `curseforge.py` (второй источник модов, отпечатки файлов)
 //! - [`scan`] — `scanner.scan_mods` (Modrinth, CurseForge и GitHub, зависимости)
 //! - [`github`] — `github_source.py` (выпуски GitHub как третий источник)
+//! - [`self_update`] — `self_update.py` для выпусков `rust-v*`
 //! - [`installer`] — `installer.py` (ярлыки, «Установка программ», .mrpack и ссылки `modupdater://`, удаление)
 //! - [`cache`] — `ModCache` (кэш сканирования в `mod_cache.db`)
 //! - [`transaction`] — `updater.UpdateTransaction` и откат; формат бэкапов тот же,
@@ -52,6 +53,7 @@ pub mod official;
 pub mod ops;
 pub mod process;
 pub mod scan;
+pub mod self_update;
 pub mod server;
 pub mod stats;
 pub mod transaction;

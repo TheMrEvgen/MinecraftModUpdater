@@ -264,6 +264,11 @@ component SettingsPage inherits Rectangle {
     in-out property <int> parallel-index;
     in property <string> version;
     in property <string> data-dir;
+    in-out property <bool> app-update-check;
+    in property <string> app-update-text;
+    in property <bool> app-update-available;
+    in property <bool> app-update-busy;
+    callback app-update-run(bool);
     callback theme-chosen(int);
     callback setting-toggled(string, bool);
     callback parallel-chosen(int);
@@ -332,6 +337,27 @@ component SettingsPage inherits Rectangle {
                             current-index <=> root.parallel-index;
                             selected => { root.parallel-chosen(self.current-index); }
                         }
+                    }
+                }
+            }
+
+            Card {
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 6px;
+                    SectionTitle { text: "ОБНОВЛЕНИЕ ПРОГРАММЫ"; }
+                    SettingRow {
+                        title: "Проверять обновления программы";
+                        hint: "Раз в 12 часов, при запуске";
+                        checked <=> root.app-update-check;
+                        toggled(v) => { root.setting-toggled("app_update_check", v); }
+                    }
+                    HorizontalLayout {
+                        min-height: 44px;
+                        spacing: 8px;
+                        Text { text: root.app-update-text; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; font-size: 13px; }
+                        if root.app-update-available: Btn { y: 6px; kind: 1; text: "Обновить"; enabled: !root.app-update-busy; clicked => { root.app-update-run(true); } }
+                        Btn { y: 6px; text: "Проверить"; enabled: !root.app-update-busy; clicked => { root.app-update-run(false); } }
                     }
                 }
             }
@@ -555,6 +581,11 @@ export component AppWindow inherits Window {
     in-out property <bool> details-on-select;
     in-out property <int> parallel-index;
     in property <string> data-dir;
+    in-out property <bool> app-update-check;
+    in property <string> app-update-text;
+    in property <bool> app-update-available;
+    in property <bool> app-update-busy;
+    callback app-update-run(bool);
 
     // Диалоги и уведомления
     in property <bool> profile-dialog;
@@ -836,6 +867,11 @@ export component AppWindow inherits Window {
                 parallel-index <=> root.parallel-index;
                 version: root.version;
                 data-dir: root.data-dir;
+                app-update-check <=> root.app-update-check;
+                app-update-text: root.app-update-text;
+                app-update-available: root.app-update-available;
+                app-update-busy: root.app-update-busy;
+                app-update-run(i) => { root.app-update-run(i); }
                 theme-chosen(i) => { root.theme-chosen(i); }
                 setting-toggled(k, v) => { root.setting-toggled(k, v); }
                 parallel-chosen(i) => { root.parallel-chosen(i); }
