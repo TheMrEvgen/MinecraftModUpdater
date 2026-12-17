@@ -78,7 +78,9 @@ pub struct App {
     pub(crate) toasts: Rc<VecModel<ToastData>>,
     pub(crate) pending: Option<Pending>,
     pub(crate) pending_cancel: Option<Pending>,
-    pub(crate) instances: Vec<(String, PathBuf)>,
+    /// Сборки, найденные в лаунчерах (окно «Новая сборка»), и выбранная из них
+    pub(crate) instances: Vec<mmu_core::launchers::Instance>,
+    pub(crate) chosen_instance: Option<mmu_core::launchers::Instance>,
     pub(crate) editing: Option<String>,
     pub(crate) banner_closed: bool,
     pub(crate) history: Vec<transaction::Stored>,
@@ -89,6 +91,8 @@ pub struct App {
     pub(crate) toast_next: i32,
     /// Окно файлов «только с сайта»
     pub(crate) manual: Option<crate::manual::ManualState>,
+    /// Перенос в другой лаунчер и строка сборки
+    pub(crate) tools: crate::tools::ToolsState,
 }
 
 /// Что сделать по кнопке уведомления.
@@ -956,9 +960,14 @@ impl App {
     // ------------------------------------------------------------------ Диалог сборки
 
     pub fn open_profile_dialog(&mut self, edit: Option<String>) {
-        self.instances = detect::prism_instances();
+        self.instances = mmu_core::launchers::discover_instances();
+        self.chosen_instance = None;
         let ui = ui_of(self);
-        let names: Vec<SharedString> = self.instances.iter().map(|(n, _)| n.as_str().into()).collect();
+        let names: Vec<SharedString> = self
+            .instances
+            .iter()
+            .map(|i| format!("{} — {}", i.name, mmu_core::launchers::source_title(&i.source)).into())
+            .collect();
         ui.set_instances(ModelRc::new(VecModel::from(names)));
         let form = match &edit {
             Some(name) => form_of(name, &self.config.profiles[name]),
@@ -986,11 +995,20 @@ impl App {
     }
 
     pub fn profile_instance(&mut self, index: usize) {
-        let Some((name, path)) = self.instances.get(index).cloned() else { return };
+        let Some(instance) = self.instances.get(index).cloned() else { return };
         let mut form = ui_of(self).get_profile_form();
-        form.name = name.into();
-        form.source = "prism".into();
-        self.fill_detected(&mut form, &path);
+        form.name = instance.name.as_str().into();
+        form.source = instance.source.as_str().into();
+        self.fill_detected(&mut form, &instance.game_dir);
+        form.path = instance.game_dir.display().to_string().into();
+        // Версии из метаданных лаунчера точнее автоопределения по папке versions
+        if let Some(game) = &instance.game_version {
+            form.game_version = game.as_str().into();
+        }
+        if let Some(loader) = instance.loader.as_deref().and_then(|l| LOADERS.iter().position(|x| x.as_str() == l)) {
+            form.loader_index = loader as i32;
+        }
+        self.chosen_instance = Some(instance);
         self.show_form(form);
     }
 
@@ -1054,6 +1072,15 @@ impl App {
         profile.loader = LOADERS[form.loader_index.clamp(0, 3) as usize].as_str().to_string();
         profile.channel = CHANNEL_KEYS[form.channel_index.clamp(0, 2) as usize].to_string();
         profile.source = form.source.to_string();
+        let chosen = self.chosen_instance.take().filter(|i| i.game_dir == Path::new(profile.mods_path.as_str()));
+        if let Some(instance) = chosen {
+            let found = instance.to_profile(&profile.channel);
+            profile.loader_version = found.loader_version;
+            profile.manual_mode = found.manual_mode && found.game_version == profile.game_version && found.loader == profile.loader;
+            if let Some(id) = found.extra.get("launcher_id") {
+                profile.extra.insert("launcher_id".into(), id.clone());
+            }
+        }
         match self.editing.take() {
             Some(old) => {
                 let index = self.config.profiles.get_index_of(&old).unwrap_or(0);
@@ -1103,6 +1130,9 @@ impl App {
             "remove" => self.profile_remove(Some(name)),
             "modpack-update" => self.modpack_update_open(&name),
             "modpack-check" => self.modpack_repair_open(&name),
+            "modpack-server" => self.modpack_server(&name),
+            "transfer" => self.transfer_open(&name),
+            "delete-files" => self.delete_files(&name),
             _ => {}
         }
     }
@@ -1314,6 +1344,7 @@ pub fn init(ui: &AppWindow) {
         pending: None,
         pending_cancel: None,
         instances: Vec::new(),
+        chosen_instance: None,
         editing: None,
         banner_closed: false,
         history: Vec::new(),
@@ -1322,6 +1353,7 @@ pub fn init(ui: &AppWindow) {
         toast_actions: HashMap::new(),
         toast_next: 0,
         manual: None,
+        tools: Default::default(),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1377,9 +1409,21 @@ pub fn init(ui: &AppWindow) {
             "rollback" => a.rollback_last(),
             "reread" => a.reread(),
             "history" => a.page_chosen(2),
+            "share" => a.share_open(),
+            "import" => a.import_open(),
+            "mrpack" => a.export_mrpack(),
+            "curseforge" => a.export_curseforge(),
+            "server-pack" => a.export_server_pack(),
+            "server-json" => a.server_json_open(),
             _ => {}
         });
     });
+    ui.on_tr_ok(|| { with_app(|a| a.transfer_ok()); });
+    ui.on_tr_cancel(|| { with_app(|a| a.transfer_cancel()); });
+    ui.on_td_check_toggled(|v| { with_app(|a| a.text_check_toggled(v)); });
+    ui.on_td_copy(|| { with_app(|a| a.text_copy()); });
+    ui.on_td_ok(|| { with_app(|a| a.text_ok()); });
+    ui.on_td_cancel(|| { with_app(|a| a.text_cancel()); });
     ui.on_close_banner(|| { with_app(|a| a.close_banner()); });
     ui.on_history_rollback(|i| { with_app(|a| a.history_rollback(i as usize)); });
     ui.on_history_refresh(|| { with_app(|a| a.refresh_history()); });

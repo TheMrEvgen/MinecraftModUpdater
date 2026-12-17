@@ -73,7 +73,7 @@ Python-версия (с 3.9.x, `rust_migration.py`) сама показывае�
 - [x] обслуживание сборок Modrinth: обновление (с отменой), проверка и перекачка испорченного, instance.cfg;
 - [x] сборки CurseForge (.zip): карты, датапаки, файлы «только с сайта» (тот же файл с Modrinth, похожий на выбор, «Загрузки»);
 - [x] CurseForge как источник модов и в каталоге; недостающие и несовместимые зависимости, конфликты версий, дубли из двух каталогов;
-- [ ] перенос сборки в другой лаунчер, сервер из сборки, экспорт;
+- [x] перенос сборки в другой лаунчер, сервер из сборки, экспорт; установка в Minecraft Launcher, Modrinth App и CurseForge App;
 - [ ] GitHub как источник модов, вид «дерево», кэш;
 - [ ] аргументы Python-версии: `--uninstall` (удаление из «Установки программ»), ссылки `modupdater://` —
       сейчас только показывается уведомление (.mrpack двойным щелчком уже открывает окно установки);
@@ -92,7 +92,10 @@ Python-версия (с 3.9.x, `rust_migration.py`) сама показывае�
 | `scanner.scan_mods` | `mmu-core::scan` | 🟡 статусы, дубликаты, «Не для этой версии»; нет зависимостей, кэша |
 | `updater` (журнал, откат) | `mmu-core::transaction` | ✅ |
 | `updater.install_mod` | `mmu-core::install` | ✅ параллельное скачивание, проверка хеша, возврат при сбое |
-| `game_detection` | `mmu-core::detect` | 🟡 Prism (mmc-pack.json), папка versions; нет остальных лаунчеров |
+| `game_detection` | `mmu-core::detect` | ✅ Prism (mmc-pack.json), папка versions |
+| `launchers`, `official_launcher`, `modrinth_app` | `mmu-core::launchers`, `official`, `modrinth_app` | ✅ сборки всех лаунчеров, установки и загрузчики, профили Modrinth App |
+| `modpack_targets`, перенос из `maintenance` | `mmu-core::transfer` | ✅ цели установки, перенос в другой лаунчер, удаление в Корзину |
+| `exporters`, `server_pack`, `modpack_server` | `mmu-core::exporters`, `server` | ✅ строка «Поделиться», .mrpack, CurseForge, сервер |
 | `cli` | `mmu-cli` | 🟡 check / update / rollback / detect |
 | `config.py` | `mmu-core::config` | ✅ тот же config.json; alpha хранит копию в `%LOCALAPPDATA%\MinecraftModUpdater\alpha` |
 | `content.py` | `mmu-core::content` | ✅ моды, шейдеры, ресурспаки, датапаки (по мирам) |

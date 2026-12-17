@@ -1,0 +1,119 @@
+// Перенос сборки в другой лаунчер, строка «Поделиться» и импорт строки сборки.
+
+import { ComboBox, TextEdit } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Btn, Card, Field, Check } from "widgets.slint";
+
+export component TransferDialog inherits Rectangle {
+    in property <string> source-name;
+    in property <[string]> options;
+    in property <string> error;
+    in property <bool> busy;
+    in-out property <string> name;
+    in-out property <int> index;
+    in-out property <bool> keep;
+    callback ok();
+    callback cancel();
+
+    background: #00000099;
+    TouchArea { }
+
+    Card {
+        width: 540px;
+        height: layout.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        layout := VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+            Text { text: "Перенести в другой лаунчер"; color: Theme.text-muted; font-size: 13px; }
+            Text { text: root.source-name; color: Theme.text; font-size: 20px; font-weight: 700; wrap: word-wrap; }
+            Text {
+                text: "Создастся новая сборка с той же версией Minecraft и загрузчиком, и в неё переедут моды, настройки, миры, ресурспаки и шейдеры.";
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+            Text { text: "Название"; color: Theme.text-muted; font-size: 13px; }
+            Field { text <=> root.name; placeholder: "Название сборки"; }
+            Text { text: "Куда"; color: Theme.text-muted; font-size: 13px; }
+            if root.options.length > 0: ComboBox { model: root.options; current-index <=> root.index; }
+            if root.options.length == 0: Text { text: "Других лаунчеров на компьютере не нашлось."; color: Theme.text-faint; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 10px;
+                Check { checked <=> root.keep; y: 1px; }
+                Text { text: "Оставить копию в старом месте"; color: Theme.text; vertical-alignment: center; }
+            }
+            Text {
+                text: "Для Modrinth App закройте приложение на время переноса. Для CurseForge App получится архив для импорта, а старая сборка останется на месте.";
+                color: Theme.text-faint;
+                font-size: 12.5px;
+                wrap: word-wrap;
+            }
+            if root.error != "": Text { text: root.error; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                padding-top: 8px;
+                alignment: end;
+                Btn { text: "Отмена"; clicked => { root.cancel(); } }
+                Btn { kind: 1; text: root.busy ? "Переносим…" : "Перенести"; enabled: root.options.length > 0 && !root.busy; clicked => { root.ok(); } }
+            }
+        }
+    }
+}
+
+// Строка сборки: показать (с копированием) или вставить для импорта. Галочка — точные версии.
+export component TextDialog inherits Rectangle {
+    in property <string> caption;
+    in property <string> title;
+    in property <string> text;
+    in property <bool> read-only;
+    in property <string> check-text;
+    in property <string> ok-text;
+    in property <string> error;
+    in-out property <string> value;
+    in-out property <bool> checked;
+    callback check-toggled(bool);
+    callback copy();
+    callback ok();
+    callback cancel();
+
+    background: #00000099;
+    TouchArea { }
+
+    Card {
+        width: 560px;
+        height: layout.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        layout := VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+            Text { text: root.caption; color: Theme.text-muted; font-size: 13px; }
+            Text { text: root.title; color: Theme.text; font-size: 20px; font-weight: 700; wrap: word-wrap; }
+            if root.text != "": Text { text: root.text; color: Theme.text-muted; wrap: word-wrap; }
+            TextEdit {
+                height: 120px;
+                text <=> root.value;
+                read-only: root.read-only;
+                wrap: char-wrap;
+                font-size: 12px;
+            }
+            if root.check-text != "": HorizontalLayout {
+                spacing: 10px;
+                Check { checked <=> root.checked; y: 1px; toggled(v) => { root.check-toggled(v); } }
+                Text { text: root.check-text; color: Theme.text; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            if root.error != "": Text { text: root.error; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                padding-top: 8px;
+                alignment: end;
+                if root.read-only: Btn { text: "Скопировать"; has-icon: true; icon: @image-url("icons/copy.svg"); clicked => { root.copy(); } }
+                Btn { text: root.ok-text == "" ? "Закрыть" : "Отмена"; clicked => { root.cancel(); } }
+                if root.ok-text != "": Btn { kind: 1; text: root.ok-text; clicked => { root.ok(); } }
+            }
+        }
+    }
+}

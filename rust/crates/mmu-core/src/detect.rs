@@ -92,7 +92,12 @@ fn from_mmc_pack(instance: &Path) -> Option<(Option<String>, Option<Loader>)> {
 
 /// Самая свежая установка из `versions` (по времени изменения папки).
 fn from_versions_dir(game_dir: &Path) -> Option<(String, Loader)> {
-    let mut best: Option<(std::time::SystemTime, String, Loader)> = None;
+    best_version(game_dir).map(|(g, l, _)| (g, l))
+}
+
+/// Самая свежая установка с загрузчиком из `versions`: (версия игры, загрузчик, id версии).
+pub fn best_version(game_dir: &Path) -> Option<(String, Loader, String)> {
+    let mut best: Option<(std::time::SystemTime, String, Loader, String)> = None;
     for dir in fs::read_dir(game_dir.join("versions")).ok()?.filter_map(|e| e.ok()) {
         if !dir.file_type().map(|t| t.is_dir()).unwrap_or(false) {
             continue;
@@ -107,12 +112,12 @@ fn from_versions_dir(game_dir: &Path) -> Option<(String, Loader)> {
             let id = data.get("id").and_then(Value::as_str).unwrap_or("");
             if let (Some(game), Some(loader)) = (game_version_from_json(&data), loader_from_id(id)) {
                 if best.as_ref().map(|b| modified > b.0).unwrap_or(true) {
-                    best = Some((modified, game, loader));
+                    best = Some((modified, game, loader, id.to_string()));
                 }
             }
         }
     }
-    best.map(|(_, g, l)| (g, l))
+    best.map(|(_, g, l, id)| (g, l, id))
 }
 
 /// Понимает и папку игры, и саму папку mods, и папку экземпляра Prism.
@@ -143,7 +148,7 @@ pub fn detect(path: &Path) -> Detected {
 }
 
 /// Название экземпляра из `instance.cfg` (`[General]` → `name=`), иначе имя папки.
-fn instance_name(dir: &Path) -> String {
+pub fn instance_name(dir: &Path) -> String {
     let folder = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let Ok(text) = fs::read_to_string(dir.join("instance.cfg")) else { return folder };
     let mut in_general = true; // У старых файлов нет заголовка [General]

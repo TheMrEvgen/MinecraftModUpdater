@@ -17,25 +17,39 @@
 //! - [`modpack`], [`modpack_maint`], [`modpack_manual`] — установка, проверка и обновление готовых сборок
 //!   (Modrinth .mrpack и CurseForge .zip), файлы «только с сайта»
 //! - [`stats`] — `stats.py`, `launch_history.stats` (страница «Статистика»)
+//! - [`launchers`] — `launchers.py` (сборки во всех лаунчерах), [`official`] — `official_launcher.py`,
+//!   [`modrinth_app`] — `modrinth_app.py`, [`transfer`] — `modpack_targets.py` и перенос из `maintenance.py`
+//! - [`exporters`] — `exporters.py` (строка «Поделиться», .mrpack, архив CurseForge),
+//!   [`server`] — `server_pack.py` и `modpack_server.py`
+//! - [`java`] — часть `java_check.py`, [`loaders`] — версии загрузчиков, [`process`] — процессы и Корзина
 
 pub mod catalog;
 pub mod config;
 pub mod content;
 pub mod curseforge;
 pub mod detect;
+pub mod exporters;
 pub mod hash;
 pub mod install;
 pub mod jar;
+pub mod java;
 pub mod launch;
+pub mod launchers;
+pub mod loaders;
 pub mod model;
 pub mod modpack;
 pub mod modpack_maint;
 pub mod modpack_manual;
 pub mod modrinth;
+pub mod modrinth_app;
+pub mod official;
 pub mod ops;
+pub mod process;
 pub mod scan;
+pub mod server;
 pub mod stats;
 pub mod transaction;
+pub mod transfer;
 pub mod view;
 
 pub use content::Content;

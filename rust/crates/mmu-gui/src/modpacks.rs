@@ -11,6 +11,7 @@ use std::sync::Arc;
 use mmu_core::config::{self, Profile};
 use mmu_core::modpack::{self, FileErrors, PackPlan, Target};
 use mmu_core::modpack_manual;
+use mmu_core::{official, ops, transfer};
 use mmu_core::modrinth::Client;
 use mmu_core::view::format_size;
 use slint::{ModelRc, SharedString, VecModel};
@@ -103,20 +104,46 @@ pub(crate) fn loader_name(loader: Option<&str>) -> &'static str {
     }
 }
 
-fn target_text(kind: &str) -> String {
+fn target_text(kind: &str, loader: Option<&str>) -> String {
     match kind {
         "prism" => "Prism Launcher — «Играть» работает сразу".into(),
+        "multimc" => "MultiMC".into(),
+        "official" if loader.is_some_and(official::is_installer_loader) => "Minecraft Launcher — своя установка · нужна Java".into(),
+        "official" => "Minecraft Launcher — своя установка".into(),
+        "modrinth" => "Modrinth App (закройте его на время установки)".into(),
+        "curseforge" => "CurseForge App — архив для импорта".into(),
         other => format!("{} — новая сборка", modpack::launcher_title(other)),
     }
 }
 
 impl App {
-    fn modpack_dialog_reset(&mut self, title: &str) {
+    /// Куда можно поставить: лаунчеры на компьютере; Minecraft Launcher — когда известен загрузчик сборки.
+    fn refresh_targets(&mut self, plan: Option<&PackPlan>) {
         let ui = ui_of(self);
-        self.modpacks.targets = modpack::launchers();
-        let mut targets: Vec<SharedString> = self.modpacks.targets.iter().map(|(k, _)| target_text(k).into()).collect();
+        let chosen = self.modpacks.targets.get(ui.get_mp_target() as usize).map(|(k, _)| k.clone());
+        let loader = plan.and_then(|p| p.loader.as_deref());
+        let official_ok = plan.is_some_and(|p| official::can_install(p.loader.as_deref()) && p.loader_version.is_some());
+        self.modpacks.targets = transfer::available_launchers().into_iter().filter(|(k, _)| k != "official" || official_ok).collect();
+        let mut targets: Vec<SharedString> = self.modpacks.targets.iter().map(|(k, _)| target_text(k, loader).into()).collect();
         targets.push(FOLDER_TEXT.into());
         ui.set_mp_targets(ModelRc::new(VecModel::from(targets)));
+        let has_instances = self.modpacks.targets.iter().any(|(k, _)| k == "prism" || k == "multimc");
+        let index = match chosen {
+            _ if plan.is_some() && official_ok && !has_instances => self.modpacks.targets.iter().position(|(k, _)| k == "official"),
+            Some(kind) => self.modpacks.targets.iter().position(|(k, _)| *k == kind),
+            None => None,
+        };
+        let folder_was = ui.get_mp_folder_chosen();
+        let index = index.unwrap_or(if folder_was { self.modpacks.targets.len() } else { 0 });
+        ui.set_mp_target(index as i32);
+    }
+
+    fn modpack_dialog_reset(&mut self, title: &str) {
+        let ui = ui_of(self);
+        self.modpacks.targets.clear();
+        ui.set_mp_folder_chosen(false);
+        ui.set_mp_target(0);
+        self.refresh_targets(None);
         ui.set_mp_title(title.into());
         ui.set_mp_info("Скачиваем сборку и смотрим, что внутри…".into());
         ui.set_mp_preparing(true);
@@ -126,7 +153,8 @@ impl App {
         ui.set_mp_target(0);
         ui.set_mp_folder(default_folder().display().to_string().into());
         ui.set_mp_own_folder(true);
-        self.modpack_target_chosen(0);
+        ui.set_mp_loader_here(false);
+        self.modpack_target_chosen(ui.get_mp_target() as usize);
         ui.set_mp_visible(true);
     }
 
@@ -214,7 +242,8 @@ impl App {
                 if plan.game_version.is_none() {
                     ui.set_mp_error("В сборке не указана версия Minecraft — поставить её не получится.".into());
                 }
-                dialog.plan = Some(plan);
+                dialog.plan = Some(plan.clone());
+                self.refresh_targets(Some(&plan));
                 let target = ui.get_mp_target() as usize;
                 self.modpack_target_chosen(target);
             }
@@ -231,19 +260,38 @@ impl App {
         ui.set_mp_folder_chosen(folder);
         let plan = self.modpacks.dialog.as_ref().and_then(|d| d.plan.as_ref());
         let loader = plan.map(|p| format!("{} {}", loader_name(p.loader.as_deref()), p.loader_version.as_deref().unwrap_or(""))).unwrap_or_default();
+        let has_loader = plan.is_some_and(|p| p.loader.is_some() && p.loader_version.is_some());
+        ui.set_mp_loader_here_enabled(has_loader);
+        if !has_loader {
+            ui.set_mp_loader_here(false);
+        }
         let hint = if folder {
-            format!(
-                "С галочкой внутри появится папка сборки, без неё моды и настройки лягут прямо в выбранную папку. \
-                 Загрузчик ({}) поставьте в лаунчере сами и укажите эту папку как папку игры.",
-                loader.trim()
-            )
+            let mut text = if ui.get_mp_own_folder() {
+                "Внутри появится папка сборки — она и будет папкой игры.".to_string()
+            } else {
+                "Моды, настройки и карты лягут прямо в эту папку (в mods, config, saves…).".to_string()
+            };
+            if ui.get_mp_loader_here() {
+                text.push_str(&format!(" Загрузчик {} появится в списке версий лаунчера (Legacy Launcher, TLauncher и похожих).", loader.trim()));
+            } else {
+                text.push_str(&format!(" Загрузчик ({}) поставьте в лаунчере сами, указав эту папку как папку игры.", loader.trim()));
+            }
+            text
         } else {
-            let kind = &self.modpacks.targets[index].0;
-            format!(
-                "Сборка появится в {} сразу — с нужными версиями Minecraft и загрузчика{}.",
-                modpack::launcher_title(kind),
-                if loader.trim().is_empty() { String::new() } else { format!(" ({})", loader.trim()) }
-            )
+            let kind = self.modpacks.targets[index].0.clone();
+            match kind.as_str() {
+                "curseforge" => "Архив появится в папке «Загрузки». В CurseForge App: «Создать профиль» → «Импорт» → выберите этот архив.".to_string(),
+                "official" => format!(
+                    "Появится новая установка в Minecraft Launcher со своей папкой игры — загрузчик ({}) программа поставит сама.",
+                    loader.trim()
+                ),
+                "modrinth" => "Сборка появится в Modrinth App — при первом запуске оно само скачает Minecraft и загрузчик. Закройте приложение на время установки.".to_string(),
+                _ => format!(
+                    "Сборка появится в {} сразу — с нужными версиями Minecraft и загрузчика{}.",
+                    modpack::launcher_title(&kind),
+                    if loader.trim().is_empty() { String::new() } else { format!(" ({})", loader.trim()) }
+                ),
+            }
         };
         ui.set_mp_hint(hint.into());
     }
@@ -256,8 +304,11 @@ impl App {
             picker = picker.set_directory(&start);
         }
         if let Some(path) = picker.pick_folder() {
+            // Выбрали конкретную папку — ставим прямо в неё; папка лаунчера с versions — загрузчик туда же
             ui.set_mp_own_folder(path == default_folder());
+            ui.set_mp_loader_here(ui.get_mp_loader_here_enabled() && transfer::looks_like_launcher_dir(&path));
             ui.set_mp_folder(path.display().to_string().into());
+            self.modpack_target_chosen(ui.get_mp_target() as usize);
         }
     }
 
@@ -275,7 +326,17 @@ impl App {
         let name = if name.is_empty() { plan.name.clone() } else { name };
         let index = ui.get_mp_target() as usize;
         let target = if let Some((kind, root)) = self.modpacks.targets.get(index) {
-            modpack::prism_target(root, &name, kind)
+            if kind == "modrinth" && mmu_core::modrinth_app::running() {
+                ui.set_mp_error("Закройте Modrinth App — пока оно открыто, новую сборку в него не добавить.".into());
+                return;
+            }
+            match transfer::make_target(kind, root, &name) {
+                Ok(target) => target,
+                Err(e) => {
+                    ui.set_mp_error(format!("{e:#}").into());
+                    return;
+                }
+            }
         } else {
             let folder = ui.get_mp_folder().trim().to_string();
             if folder.is_empty() {
@@ -283,7 +344,7 @@ impl App {
                 return;
             }
             let own = ui.get_mp_own_folder();
-            let target = modpack::folder_target(Path::new(&folder), &name, own);
+            let target = modpack::folder_target(Path::new(&folder), &name, own, ui.get_mp_loader_here());
             if !own && modpack::folder_has_mods(Path::new(&folder)) {
                 let (project_id, title) = (dialog.project_id.clone(), dialog.title.clone());
                 self.confirm(
@@ -298,6 +359,22 @@ impl App {
             target
         };
         let (project_id, title) = (dialog.project_id.clone(), dialog.title.clone());
+        let need = plan.size();
+        let place = target.curseforge_zip.clone().unwrap_or_else(|| target.game_dir.clone());
+        if let Some(free) = transfer::free_space(&place).filter(|&free| need > 0 && (free as f64) < need as f64 * 1.1) {
+            self.confirm(
+                "Мало места на диске",
+                &format!(
+                    "Сборке нужно около {}, а на диске свободно {}. Установка может оборваться на середине. Всё равно ставить?",
+                    format_size(need),
+                    format_size(free)
+                ),
+                "Ставить",
+                false,
+                move |app| app.modpack_start(plan, target, project_id, title),
+            );
+            return;
+        }
         self.modpack_start(plan, target, project_id, title);
     }
 
@@ -386,8 +463,27 @@ impl App {
         match result {
             Ok(errors) => {
                 let Some((plan, target)) = done else { return };
+                if let Some(zip) = target.curseforge_zip.clone() {
+                    // Сборку поставит CurseForge App из архива — в наш список она попадёт сама
+                    let mut text = format!(
+                        "Архив готов: {}. В CurseForge App: «Создать профиль» → «Импорт» → выберите этот файл.",
+                        zip.display()
+                    );
+                    if !errors.is_empty() {
+                        text.push_str(&format!(" Не скачалось файлов: {}.", errors.len()));
+                    }
+                    self.toast_with(&text, if errors.is_empty() { 1 } else { 2 }, "Показать", 30, move |_| ops::show_in_explorer(&zip));
+                    if let Some(job) = self.job(id) {
+                        job.state = if errors.is_empty() { 2 } else { 3 };
+                        job.text = if errors.is_empty() { "Архив для CurseForge App готов".into() } else { format!("Не скачалось файлов: {}", errors.len()) };
+                    }
+                    self.refresh_jobs();
+                    return;
+                }
                 let profile = self.add_modpack_profile(&plan, &target);
                 let where_text = match &target.instance_dir {
+                    _ if matches!(target.source.as_str(), "official" | "modrinth") => format!("в {}", modpack::launcher_title(&target.source)),
+                    _ if !target.version_id.is_empty() => format!("в {} — загрузчик в списке версий лаунчера", target.game_dir.display()),
                     Some(_) => format!("в {}", modpack::launcher_title(&target.source)),
                     None => format!(
                         "в {}. Поставьте загрузчик {} {} в лаунчере и укажите эту папку как папку игры",
@@ -407,10 +503,11 @@ impl App {
                     self.log(&format!("Сборка «{profile}»: не скачался {path}: {error}"));
                 }
                 let game_dir = target.game_dir.clone();
-                let ready = match (&target.instance_dir, plan.loader.as_deref()) {
-                    (Some(_), _) => "Установлена — готова к игре".to_string(),
-                    (None, None) => "Установлена — укажите эту папку в лаунчере".to_string(),
-                    (None, loader) => format!("Установлена — поставьте {} в лаунчере", loader_name(loader)),
+                let ready_in_launcher = target.instance_dir.is_some() || !target.version_id.is_empty() || target.modrinth_root.is_some();
+                let ready = match (ready_in_launcher, plan.loader.as_deref()) {
+                    (true, _) => "Установлена — готова к игре".to_string(),
+                    (false, None) => "Установлена — укажите эту папку в лаунчере".to_string(),
+                    (false, loader) => format!("Установлена — поставьте {} в лаунчере", loader_name(loader)),
                 };
                 let manual_left = modpack_manual::still_missing(&plan.files, &game_dir).len();
                 if manual_left > 0 && failed.is_empty() {
@@ -468,6 +565,10 @@ impl App {
             source: target.source.clone(),
             ..Default::default()
         };
+        let mut profile = profile;
+        if !target.launcher_id.is_empty() {
+            profile.extra.insert("launcher_id".into(), target.launcher_id.clone().into());
+        }
         self.drop_placeholder();
         self.config.profiles.insert(name.clone(), profile);
         if !self.busy {

@@ -5,6 +5,7 @@ import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
 import { ModpackDialog, PackTaskDialog, ManualFilesDialog, ManualRow, JobCard, JobItem } from "modpack_dialog.slint";
+import { TransferDialog, TextDialog } from "tools_dialogs.slint";
 
 export { Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
 
@@ -116,8 +117,11 @@ component Sidebar inherits Rectangle {
                             MenuSeparator { }
                             MenuItem { title: "Обновить сборку…"; enabled: p.modpack; activated => { root.profile-menu(i, "modpack-update"); } }
                             MenuItem { title: "Проверить сборку…"; enabled: p.modpack; activated => { root.profile-menu(i, "modpack-check"); } }
+                            MenuItem { title: "Сервер из сборки…"; enabled: p.modpack; activated => { root.profile-menu(i, "modpack-server"); } }
+                            MenuItem { title: "Перенести в другой лаунчер…"; activated => { root.profile-menu(i, "transfer"); } }
                             MenuSeparator { }
                             MenuItem { title: "Удалить из списка"; activated => { root.profile-menu(i, "remove"); } }
+                            MenuItem { title: "Удалить сборку с диска…"; activated => { root.profile-menu(i, "delete-files"); } }
                         }
                         pt := TouchArea { mouse-cursor: pointer; clicked => { root.profile-chosen(i); } }
                         HorizontalLayout {
@@ -571,6 +575,8 @@ export component AppWindow inherits Window {
     in-out property <int> mp-target;
     in-out property <string> mp-folder;
     in-out property <bool> mp-own-folder;
+    in-out property <bool> mp-loader-here;
+    in property <bool> mp-loader-here-enabled;
 
     callback profile-chosen(int);
     callback add-profile();
@@ -658,6 +664,32 @@ export component AppWindow inherits Window {
     callback job-open(int);
     callback confirm-ok-clicked();
     callback confirm-cancel();
+    // Перенос в другой лаунчер
+    in property <bool> tr-visible;
+    in property <string> tr-source;
+    in property <[string]> tr-options;
+    in property <string> tr-error;
+    in property <bool> tr-busy;
+    in-out property <string> tr-name;
+    in-out property <int> tr-index;
+    in-out property <bool> tr-keep;
+    callback tr-ok();
+    callback tr-cancel();
+    // Строка сборки
+    in property <bool> td-visible;
+    in property <string> td-caption;
+    in property <string> td-title;
+    in property <string> td-text;
+    in property <bool> td-read-only;
+    in property <string> td-check-text;
+    in property <string> td-ok-text;
+    in property <string> td-error;
+    in-out property <string> td-value;
+    in-out property <bool> td-checked;
+    callback td-check-toggled(bool);
+    callback td-copy();
+    callback td-ok();
+    callback td-cancel();
 
     init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
     changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
@@ -883,10 +915,41 @@ export component AppWindow inherits Window {
         target-index <=> root.mp-target;
         folder <=> root.mp-folder;
         own-folder <=> root.mp-own-folder;
+        loader-here <=> root.mp-loader-here;
+        loader-here-enabled: root.mp-loader-here-enabled;
         target-chosen(i) => { root.mp-target-chosen(i); }
+        options-changed => { root.mp-target-chosen(root.mp-target); }
         browse => { root.mp-browse(); }
         install => { root.mp-install(); }
         cancel => { root.mp-cancel(); }
+    }
+
+    if root.tr-visible: TransferDialog {
+        source-name: root.tr-source;
+        options: root.tr-options;
+        error: root.tr-error;
+        busy: root.tr-busy;
+        name <=> root.tr-name;
+        index <=> root.tr-index;
+        keep <=> root.tr-keep;
+        ok => { root.tr-ok(); }
+        cancel => { root.tr-cancel(); }
+    }
+
+    if root.td-visible: TextDialog {
+        caption: root.td-caption;
+        title: root.td-title;
+        text: root.td-text;
+        read-only: root.td-read-only;
+        check-text: root.td-check-text;
+        ok-text: root.td-ok-text;
+        error: root.td-error;
+        value <=> root.td-value;
+        checked <=> root.td-checked;
+        check-toggled(v) => { root.td-check-toggled(v); }
+        copy => { root.td-copy(); }
+        ok => { root.td-ok(); }
+        cancel => { root.td-cancel(); }
     }
 
     if root.confirm-visible: ConfirmDialog {

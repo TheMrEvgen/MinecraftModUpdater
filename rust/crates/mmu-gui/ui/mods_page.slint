@@ -609,6 +609,13 @@ export component ModsPage inherits Rectangle {
                 MenuRow { text: "Перечитать папку"; icon: @image-url("icons/refresh.svg"); clicked => { root.more("reread"); } }
                 MenuRow { text: "Открыть папку"; icon: @image-url("icons/folder.svg"); clicked => { root.open-folder(); } }
                 MenuRow { text: "История изменений"; icon: @image-url("icons/history.svg"); clicked => { root.more("history"); } }
+                Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+                MenuRow { text: "Поделиться списком модов…"; icon: @image-url("icons/share.svg"); clicked => { root.more("share"); } }
+                MenuRow { text: "Импортировать строку сборки…"; icon: @image-url("icons/import.svg"); clicked => { root.more("import"); } }
+                MenuRow { text: "Экспорт .mrpack…"; icon: @image-url("icons/package.svg"); clicked => { root.more("mrpack"); } }
+                MenuRow { text: "Экспорт для CurseForge (.zip)…"; icon: @image-url("icons/package.svg"); clicked => { root.more("curseforge"); } }
+                MenuRow { text: "Сборка для сервера (.zip)…"; icon: @image-url("icons/package.svg"); clicked => { root.more("server-pack"); } }
+                MenuRow { text: "JSON для сервера…"; icon: @image-url("icons/file_text.svg"); clicked => { root.more("server-json"); } }
             }
         }
     }

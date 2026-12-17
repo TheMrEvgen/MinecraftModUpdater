@@ -458,6 +458,11 @@ impl Client {
         Ok(out)
     }
 
+    /// Один файл мода (сведения CurseForge как есть).
+    pub fn file(&self, mod_id: u64, file_id: u64) -> Result<Value> {
+        Ok(self.get(&format!("/mods/{mod_id}/files/{file_id}"), &[])?.get("data").cloned().unwrap_or(Value::Null))
+    }
+
     /// Моды по номерам. Ключ — id мода.
     pub fn mods(&self, ids: &[u64]) -> Result<BTreeMap<u64, Value>> {
         let ids: BTreeSet<u64> = ids.iter().copied().filter(|&i| i != 0).collect();

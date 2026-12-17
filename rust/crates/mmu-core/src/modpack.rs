@@ -502,6 +502,18 @@ pub struct Target {
     pub name: String,
     /// Папку создали для сборки: при неудаче её можно удалить целиком
     pub fresh: bool,
+    /// Minecraft Launcher: его .minecraft (versions, launcher_profiles.json)
+    pub minecraft_dir: Option<PathBuf>,
+    /// Заполняется после установки: id новой установки Minecraft Launcher
+    pub launcher_id: String,
+    /// Папка: поставить загрузчик в её versions (Legacy Launcher и т.п.)
+    pub loader_here: bool,
+    /// Заполняется при установке: id версии загрузчика в versions
+    pub version_id: String,
+    /// Modrinth App: его папка данных — записать профиль в app.db
+    pub modrinth_root: Option<PathBuf>,
+    /// CurseForge App: собрать архив для импорта (сюда), а не ставить
+    pub curseforge_zip: Option<PathBuf>,
 }
 
 impl Target {
@@ -512,11 +524,7 @@ impl Target {
 }
 
 pub fn launcher_title(kind: &str) -> &'static str {
-    match kind {
-        "prism" => "Prism Launcher",
-        "multimc" => "MultiMC",
-        _ => "папку",
-    }
+    crate::transfer::launcher_title(kind)
 }
 
 /// Папка экземпляров лаунчера: может быть задана в prismlauncher.cfg / multimc.cfg (InstanceDir=).
@@ -532,14 +540,9 @@ pub fn instances_root(launcher_root: &Path) -> PathBuf {
     launcher_root.join("instances")
 }
 
-/// Лаунчеры на компьютере, куда можно поставить сборку: (ключ, папка экземпляров).
+/// Лаунчеры на компьютере, куда можно поставить сборку: (ключ, папка).
 pub fn launchers() -> Vec<(String, PathBuf)> {
-    let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) else { return Vec::new() };
-    [("prism", "PrismLauncher"), ("multimc", "MultiMC")]
-        .into_iter()
-        .filter(|(_, folder)| appdata.join(folder).is_dir())
-        .map(|(key, folder)| (key.to_string(), instances_root(&appdata.join(folder))))
-        .collect()
+    crate::transfer::available_launchers()
 }
 
 pub fn unique_dir(parent: &Path, name: &str) -> PathBuf {
@@ -561,16 +564,15 @@ pub fn prism_target(instances: &Path, name: &str, source: &str) -> Target {
         source: source.into(),
         name: name.into(),
         fresh: true,
+        ..Default::default()
     }
 }
 
 /// `own_folder` — создать внутри `parent` папку с названием сборки; иначе ставить прямо в `parent`.
-pub fn folder_target(parent: &Path, name: &str, own_folder: bool) -> Target {
-    if own_folder {
-        Target { game_dir: unique_dir(parent, name), source: "manual".into(), name: name.into(), fresh: true, instance_dir: None }
-    } else {
-        Target { game_dir: parent.into(), source: "manual".into(), name: name.into(), fresh: folder_is_empty(parent), instance_dir: None }
-    }
+/// `loader_here` — поставить загрузчик в папку versions этой папки игры.
+pub fn folder_target(parent: &Path, name: &str, own_folder: bool, loader_here: bool) -> Target {
+    let (game_dir, fresh) = if own_folder { (unique_dir(parent, name), true) } else { (parent.to_path_buf(), folder_is_empty(parent)) };
+    Target { game_dir, source: "manual".into(), name: name.into(), fresh, loader_here, ..Default::default() }
 }
 
 pub fn folder_is_empty(path: &Path) -> bool {
@@ -600,7 +602,7 @@ const PRISM_CFG_DEFAULTS: &[(&str, &str)] = &[
     ("lastTimePlayed", "0"), ("linkedInstances", "[]"), ("notes", ""), ("shortcuts", ""), ("totalTimePlayed", "0"),
 ];
 
-fn random_hex() -> String {
+pub(crate) fn random_hex() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut out = String::new();
     for i in 0..2u64 {
@@ -1008,17 +1010,30 @@ pub fn install(
     cancelled: &AtomicBool,
 ) -> Result<FileErrors> {
     progress(0, plan.files.len(), "Готовим сборку…");
-    if target.instance_dir.is_some() {
-        write_prism_instance(agent, target, plan)?;
+    if let (Some(zip), "curseforge") = (&target.curseforge_zip, plan.kind.as_str()) {
+        // Сборка и так в формате CurseForge: приложение само скачает моды при импорте
+        if let Some(dir) = zip.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        fs::copy(&plan.archive, zip)?;
+        return Ok(Vec::new());
     }
-    fs::create_dir_all(&target.game_dir)?;
+    let total = plan.files.len();
+    crate::transfer::prepare_target(agent, target, plan, &|text| progress(0, total, text))?;
     let paths: Vec<String> = plan.files.iter().filter(|f| f.url.is_some()).map(|f| f.path.clone()).collect();
     let errors = download_files(agent, plan, &target.game_dir, &paths, progress, cancelled)?;
     progress(paths.len(), paths.len(), "Распаковываем настройки сборки…");
     extract_overrides(plan, &target.game_dir)?;
     unpack_worlds(plan, &target.game_dir);
     spread_datapacks(plan, &target.game_dir);
+    if target.curseforge_zip.is_some() {
+        // Архив для импорта в CurseForge App: всё скачанное — в overrides
+        progress(paths.len(), paths.len(), "Упаковываем архив для CurseForge App…");
+        crate::transfer::pack_for_curseforge(target, plan)?;
+        return Ok(errors);
+    }
     save_state(plan, project_id, &target.game_dir, title)?;
+    crate::transfer::register_target(target, plan)?;
     Ok(errors)
 }
 

@@ -9,6 +9,7 @@ mod manual;
 mod modpack_tools;
 mod modpacks;
 mod stats;
+mod tools;
 
 use std::path::PathBuf;
 

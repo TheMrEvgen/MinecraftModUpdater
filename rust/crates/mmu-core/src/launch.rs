@@ -79,6 +79,10 @@ pub fn launch(profile: &Profile) -> Result<String> {
             Ok(format!("Запускается «{id}» в {}", profile.source_title()))
         }
         source => {
+            if let Some(id) = profile.extra.get("launcher_id").and_then(|v| v.as_str()).filter(|_| source == "official") {
+                // Лаунчер откроется сразу с установкой этой сборки
+                crate::official::mark_last_used(&crate::official::minecraft_dir(), id);
+            }
             let Some(exe) = find_launcher_exe(source) else {
                 bail!("Не найден лаунчер этой сборки — запустите игру из своего лаунчера");
             };

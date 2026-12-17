@@ -1,4 +1,5 @@
-// Установка готовой сборки: название, куда ставить (Prism / MultiMC / папка), что внутри.
+// Установка готовой сборки: название, куда ставить (Prism, MultiMC, Minecraft Launcher, Modrinth App,
+// CurseForge App или папка), что внутри.
 // Загрузки сборок — карточки над уведомлениями: ход, отмена, «Повторить» для не скачавшихся файлов.
 
 import { ComboBox } from "std-widgets.slint";
@@ -28,7 +29,10 @@ export component ModpackDialog inherits Rectangle {
     in-out property <int> target-index;
     in-out property <string> folder;
     in-out property <bool> own-folder;
+    in-out property <bool> loader-here;
+    in property <bool> loader-here-enabled;
     callback target-chosen(int);
+    callback options-changed();
     callback browse();
     callback install();
     callback cancel();
@@ -68,8 +72,19 @@ export component ModpackDialog inherits Rectangle {
             }
             if root.folder-chosen: HorizontalLayout {
                 spacing: 10px;
-                Check { checked <=> root.own-folder; y: 1px; }
+                Check { checked <=> root.own-folder; y: 1px; toggled => { root.options-changed(); } }
                 Text { text: "Создать внутри папку с названием сборки"; color: Theme.text; vertical-alignment: center; }
+            }
+            if root.folder-chosen && root.loader-here-enabled: HorizontalLayout {
+                spacing: 10px;
+                Check { checked <=> root.loader-here; y: 1px; toggled => { root.options-changed(); } }
+                Text {
+                    text: "Поставить загрузчик в папку versions (Legacy Launcher, TLauncher и похожие)";
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
             }
             if root.hint != "": Text { text: root.hint; color: Theme.text-faint; font-size: 12.5px; wrap: word-wrap; }
             if root.error != "": Text { text: root.error; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
