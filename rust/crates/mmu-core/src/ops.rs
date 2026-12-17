@@ -11,16 +11,16 @@ use crate::transaction::Transaction;
 
 /// Выключает (`*.disabled`) или включает файл. Возвращает новый путь.
 pub fn set_disabled(path: &Path, disabled: bool) -> Result<PathBuf> {
-    let name = path.file_name().context("путь без имени")?.to_string_lossy().into_owned();
+    let name = path.file_name().context(tr!("путь без имени"))?.to_string_lossy().into_owned();
     if is_disabled(&name) == disabled {
         return Ok(path.to_path_buf());
     }
     let new_name = if disabled { format!("{name}{DISABLED_SUFFIX}") } else { enabled_name(&name).to_string() };
     let target = path.with_file_name(new_name);
     if target.exists() {
-        bail!("файл {} уже есть", target.display());
+        bail!(tr!("файл {0} уже есть", target.display()));
     }
-    fs::rename(path, &target).with_context(|| format!("не переименовывается {name} — игра запущена?"))?;
+    fs::rename(path, &target).with_context(|| tr!("не переименовывается {0} — игра запущена?", name))?;
     Ok(target)
 }
 
@@ -80,7 +80,7 @@ pub fn icon_bytes(agent: &ureq::Agent, cache_dir: &Path, project_id: &str, url: 
             return Ok(bytes);
         }
     }
-    let response = agent.get(url).call().with_context(|| format!("иконка {url}"))?;
+    let response = agent.get(url).call().with_context(|| tr!("иконка {0}", url))?;
     let mut bytes = Vec::new();
     response.into_reader().take(ICON_MAX_BYTES).read_to_end(&mut bytes)?;
     fs::create_dir_all(cache_dir)?;

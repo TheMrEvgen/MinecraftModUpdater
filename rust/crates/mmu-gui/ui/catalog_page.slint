@@ -77,7 +77,7 @@ component HitView inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Text { text: data.title; color: Theme.text; font-weight: 700; font-size: 15px; overflow: elide; }
-                Text { text: data.author != "" ? "от " + data.author : ""; color: Theme.text-faint; font-size: 12.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                Text { text: data.author != "" ? @tr("от ") + data.author : ""; color: Theme.text-faint; font-size: 12.5px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
             }
             Text { text: data.description; color: Theme.text-muted; font-size: 13px; overflow: elide; }
             HorizontalLayout {
@@ -93,7 +93,7 @@ component HitView inherits Rectangle {
                 alignment: center;
                 spacing: 6px;
                 Icon { source: @image-url("icons/check.svg"); tint: Theme.accent; y: (parent.height - self.height) / 2; }
-                Text { text: "Установлено"; color: Theme.accent; vertical-alignment: center; font-weight: 600; }
+                Text { text: @tr("Установлено"); color: Theme.accent; vertical-alignment: center; font-weight: 600; }
             }
         }
         if !data.installed: Btn {
@@ -102,7 +102,7 @@ component HitView inherits Rectangle {
             kind: 1;
             has-icon: !data.installing;
             icon: @image-url("icons/download.svg");
-            text: data.installing ? "Установка…" : root.install-text;
+            text: data.installing ? @tr("Установка…") : root.install-text;
             enabled: !data.installing;
             clicked => { root.install(); }
         }
@@ -139,7 +139,7 @@ component HitPanel inherits Card {
                     alignment: center;
                     spacing: 3px;
                     Text { text: data.title; color: Theme.text; font-size: 20px; font-weight: 700; wrap: word-wrap; }
-                    Text { text: data.author != "" ? "от " + data.author : ""; color: Theme.text-faint; font-size: 12.5px; }
+                    Text { text: data.author != "" ? @tr("от ") + data.author : ""; color: Theme.text-faint; font-size: 12.5px; }
                     Text { text: data.stats; color: Theme.text-muted; font-size: 12.5px; wrap: word-wrap; }
                 }
             }
@@ -148,27 +148,27 @@ component HitPanel inherits Card {
                 height: 40px;
                 border-radius: Theme.radius;
                 background: Theme.accent.transparentize(88%);
-                Text { text: "✓ Уже установлено в эту сборку"; color: Theme.accent; font-weight: 600; }
+                Text { text: @tr("✓ Уже установлено в эту сборку"); color: Theme.accent; font-weight: 600; }
             }
             if !data.installed: Btn {
                 kind: 1;
                 height: 40px;
                 has-icon: true;
                 icon: @image-url("icons/download.svg");
-                text: data.installing ? "Установка…" : root.install-text;
+                text: data.installing ? @tr("Установка…") : root.install-text;
                 enabled: !data.installing;
                 clicked => { root.install(); }
             }
-            Btn { has-icon: true; icon: @image-url("icons/external.svg"); text: "Открыть на " + root.site; clicked => { root.open-page(); } }
+            Btn { has-icon: true; icon: @image-url("icons/external.svg"); text: @tr("Открыть на ") + root.site; clicked => { root.open-page(); } }
             VerticalLayout {
                 spacing: 3px;
-                if data.categories != "": Text { text: "Категории: " + data.categories; color: Theme.text-muted; font-size: 13px; wrap: word-wrap; }
-                if data.side != "": Text { text: "Где нужен: " + data.side; color: Theme.text-muted; font-size: 13px; wrap: word-wrap; }
-                if data.license != "": Text { text: "Лицензия: " + data.license; color: Theme.text-muted; font-size: 13px; }
+                if data.categories != "": Text { text: @tr("Категории: ") + data.categories; color: Theme.text-muted; font-size: 13px; wrap: word-wrap; }
+                if data.side != "": Text { text: @tr("Где нужен: ") + data.side; color: Theme.text-muted; font-size: 13px; wrap: word-wrap; }
+                if data.license != "": Text { text: @tr("Лицензия: ") + data.license; color: Theme.text-muted; font-size: 13px; }
             }
             if data.gallery.length > 0: VerticalLayout {
                 spacing: 8px;
-                Text { text: "Скриншоты"; color: Theme.text; font-weight: 700; font-size: 15px; }
+                Text { text: @tr("Скриншоты"); color: Theme.text; font-weight: 700; font-size: 15px; }
                 for img in data.gallery: Rectangle {
                     height: self.width * 9 / 16;
                     border-radius: Theme.radius;
@@ -179,7 +179,7 @@ component HitPanel inherits Card {
             }
             if data.body != "": VerticalLayout {
                 spacing: 8px;
-                Text { text: "Описание"; color: Theme.text; font-weight: 700; font-size: 15px; }
+                Text { text: @tr("Описание"); color: Theme.text; font-weight: 700; font-size: 15px; }
                 Text { text: data.body; color: Theme.text-muted; font-size: 13px; wrap: word-wrap; }
             }
         }
@@ -192,7 +192,7 @@ export component CatalogPage inherits Rectangle {
     in property <bool> searching;
     in property <string> found-text;
     in property <bool> can-more;
-    in property <[string]> categories: ["Все категории"];
+    in property <[string]> categories: [@tr("Все категории")];
     in-out property <int> category-index;
     in-out property <int> sort-index;
     in-out property <string> query;
@@ -217,7 +217,7 @@ export component CatalogPage inherits Rectangle {
     callback open-page(string);
     callback from-file();
 
-    property <string> install-text: "Установить";
+    property <string> install-text: @tr("Установить");
 
     background: Theme.bg;
     VerticalLayout {
@@ -226,23 +226,23 @@ export component CatalogPage inherits Rectangle {
         spacing: 12px;
         VerticalLayout {
             spacing: 2px;
-            Text { text: "Каталог"; color: Theme.text; font-size: 26px; font-weight: 700; }
+            Text { text: @tr("Каталог"); color: Theme.text; font-size: 26px; font-weight: 700; }
             Text { text: root.subtitle; color: Theme.text-muted; font-size: 13px; overflow: elide; }
         }
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            TabBtn { text: "Моды"; icon: @image-url("icons/package.svg"); active: root.content-index == 0; clicked => { root.content-chosen(0); } }
-            TabBtn { text: "Шейдеры"; icon: @image-url("icons/sparkles.svg"); active: root.content-index == 1; clicked => { root.content-chosen(1); } }
-            TabBtn { text: "Ресурспаки"; icon: @image-url("icons/image.svg"); active: root.content-index == 2; clicked => { root.content-chosen(2); } }
-            TabBtn { text: "Датапаки"; icon: @image-url("icons/code.svg"); active: root.content-index == 3; clicked => { root.content-chosen(3); } }
-            TabBtn { text: "Сборки"; icon: @image-url("icons/layers.svg"); active: root.content-index == 4; clicked => { root.content-chosen(4); } }
+            TabBtn { text: @tr("Моды"); icon: @image-url("icons/package.svg"); active: root.content-index == 0; clicked => { root.content-chosen(0); } }
+            TabBtn { text: @tr("Шейдеры"); icon: @image-url("icons/sparkles.svg"); active: root.content-index == 1; clicked => { root.content-chosen(1); } }
+            TabBtn { text: @tr("Ресурспаки"); icon: @image-url("icons/image.svg"); active: root.content-index == 2; clicked => { root.content-chosen(2); } }
+            TabBtn { text: @tr("Датапаки"); icon: @image-url("icons/code.svg"); active: root.content-index == 3; clicked => { root.content-chosen(3); } }
+            TabBtn { text: @tr("Сборки"); icon: @image-url("icons/layers.svg"); active: root.content-index == 4; clicked => { root.content-chosen(4); } }
             if root.content-index == 4: Rectangle { horizontal-stretch: 1; }
             if root.content-index == 4: Btn {
                 height: 34px;
                 has-icon: true;
                 icon: @image-url("icons/import.svg");
-                text: "Из файла…";
+                text: @tr("Из файла…");
                 clicked => { root.from-file(); }
             }
         }
@@ -258,13 +258,13 @@ export component CatalogPage inherits Rectangle {
                 text <=> root.query;
                 has-icon: true;
                 icon: @image-url("icons/search.svg");
-                placeholder: root.source-index == 1 ? "Найти на CurseForge: название, описание…" : "Поиск на Modrinth";
+                placeholder: root.source-index == 1 ? @tr("Найти на CurseForge: название, описание…") : @tr("Поиск на Modrinth");
                 edited(t) => { root.query-changed(t); }
             }
             ComboBox {
                 horizontal-stretch: 0;
                 width: 230px;
-                model: ["По релевантности", "Популярные", "Недавно обновлённые", "Новые", "Больше подписчиков"];
+                model: [@tr("По релевантности"), @tr("Популярные"), @tr("Недавно обновлённые"), @tr("Новые"), @tr("Больше подписчиков")];
                 current-index <=> root.sort-index;
                 selected => { root.sort-chosen(self.current-index); }
             }
@@ -281,7 +281,7 @@ export component CatalogPage inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Check { y: (parent.height - self.height) / 2; checked <=> root.only-version; toggled(v) => { root.only-version-toggled(v); } }
-                Text { text: "Только для моей версии игры"; color: Theme.text; vertical-alignment: center; }
+                Text { text: @tr("Только для моей версии игры"); color: Theme.text; vertical-alignment: center; }
             }
         }
         HorizontalLayout {
@@ -301,8 +301,8 @@ export component CatalogPage inherits Rectangle {
                 if root.hits.length == 0: VerticalLayout {
                     alignment: center;
                     spacing: 6px;
-                    Text { text: root.searching ? "Ищу…" : root.error != "" ? "Не удалось загрузить" : "Ничего не найдено"; color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
-                    if !root.searching: Text { text: root.error != "" ? root.error : "Попробуйте другой запрос или снимите фильтры."; color: Theme.text-muted; horizontal-alignment: center; wrap: word-wrap; }
+                    Text { text: root.searching ? @tr("Ищу…") : root.error != "" ? @tr("Не удалось загрузить") : @tr("Ничего не найдено"); color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
+                    if !root.searching: Text { text: root.error != "" ? root.error : @tr("Попробуйте другой запрос или снимите фильтры."); color: Theme.text-muted; horizontal-alignment: center; wrap: word-wrap; }
                 }
             }
             if root.panel-visible: HitPanel {
@@ -317,7 +317,7 @@ export component CatalogPage inherits Rectangle {
         HorizontalLayout {
             spacing: 12px;
             Text { text: root.found-text; color: Theme.text-faint; font-size: 12.5px; vertical-alignment: center; horizontal-stretch: 1; }
-            if root.can-more: Btn { height: 30px; text: root.searching ? "Загрузка…" : "Показать ещё"; enabled: !root.searching; clicked => { root.more(); } }
+            if root.can-more: Btn { height: 30px; text: root.searching ? @tr("Загрузка…") : @tr("Показать ещё"); enabled: !root.searching; clicked => { root.more(); } }
         }
     }
 }

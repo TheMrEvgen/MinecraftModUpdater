@@ -1,6 +1,7 @@
 //! Перенос сборки в другой лаунчер, удаление с диска, сервер и обмен сборками (как `window/transfer.py`,
 //! `window/profiles.py` и `_build_modpack_server` в Python-версии).
 
+use mmu_core::tr;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -78,7 +79,7 @@ impl App {
     pub fn transfer_open(&mut self, name: &str) {
         let Some(profile) = self.config.profiles.get(name).cloned() else { return };
         if profile.mods_path.is_empty() || !profile.game_dir().is_dir() {
-            self.toast("Папки сборки нет на диске — переносить нечего.", 2);
+            self.toast(tr!("Папки сборки нет на диске — переносить нечего."), 2);
             return;
         }
         let kinds: Vec<(String, PathBuf)> =
@@ -86,7 +87,7 @@ impl App {
         let options: Vec<SharedString> = kinds
             .iter()
             .map(|(k, _)| match k.as_str() {
-                "curseforge" => "CurseForge App — архив для импорта (старая сборка останется)".into(),
+                "curseforge" => tr!("CurseForge App — архив для импорта (старая сборка останется)").into(),
                 other => transfer::launcher_title(other).into(),
             })
             .collect();
@@ -115,15 +116,15 @@ impl App {
         let Some((kind, root)) = kinds.get(ui.get_tr_index() as usize).cloned() else { return };
         let Some(profile) = self.config.profiles.get(&name).cloned() else { return };
         if self.busy {
-            ui.set_tr_error("Дождитесь окончания текущей операции.".into());
+            ui.set_tr_error(tr!("Дождитесь окончания текущей операции.").into());
             return;
         }
         if kind == "modrinth" && mmu_core::modrinth_app::running() {
-            ui.set_tr_error("Закройте Modrinth App — пока оно открыто, сборку в него не добавить.".into());
+            ui.set_tr_error(tr!("Закройте Modrinth App — пока оно открыто, сборку в него не добавить.").into());
             return;
         }
         if game_running(&profile.game_dir()) {
-            ui.set_tr_error("Закройте игру этой сборки — её файлы сейчас заняты.".into());
+            ui.set_tr_error(tr!("Закройте игру этой сборки — её файлы сейчас заняты.").into());
             return;
         }
         let new_name = ui.get_tr_name().trim().to_string();
@@ -131,7 +132,7 @@ impl App {
         let keep = ui.get_tr_keep();
         ui.set_tr_busy(true);
         ui.set_tr_error(SharedString::new());
-        self.log(&format!("Перенос сборки «{name}» в {}", transfer::launcher_title(&kind)));
+        self.log(&tr!("Перенос сборки «{0}» в {1}", name, transfer::launcher_title(&kind)));
         std::thread::spawn(move || {
             let client = Client::default();
             let progress = |text: &str| {
@@ -162,7 +163,7 @@ impl App {
         let target = match result {
             Ok(target) => target,
             Err(e) => {
-                ui.set_tr_error(format!("Не удалось перенести сборку в {title}: {e:#}").into());
+                ui.set_tr_error(tr!("Не удалось перенести сборку в {0}: {1}", title, format!("{:#}", e)).into());
                 return;
             }
         };
@@ -170,9 +171,9 @@ impl App {
         self.tools.transfer = None;
         if let Some(zip) = target.curseforge_zip.clone() {
             self.toast_with(
-                &format!("Архив для CurseForge App готов: {}. В приложении: «Создать профиль» → «Импорт».", zip.display()),
+                &tr!("Архив для CurseForge App готов: {0}. В приложении: «Создать профиль» → «Импорт».", zip.display()),
                 1,
-                "Показать",
+                tr!("Показать"),
                 30,
                 move |_| ops::show_in_explorer(&zip),
             );
@@ -203,7 +204,7 @@ impl App {
         self.save_config();
         self.open_profile();
         let dir = target.game_dir.clone();
-        self.toast_with(&format!("Сборка «{key}» теперь в {title}."), 1, "Открыть папку", 12, move |_| ops::open(&dir.display().to_string()));
+        self.toast_with(&tr!("Сборка «{0}» теперь в {1}.", key, title), 1, tr!("Открыть папку"), 12, move |_| ops::open(&dir.display().to_string()));
     }
 
     // ------------------------------------------------------------------ Удаление с диска
@@ -211,7 +212,7 @@ impl App {
     pub fn delete_files(&mut self, name: &str) {
         let Some(profile) = self.config.profiles.get(name).cloned() else { return };
         if self.busy {
-            self.toast("Дождитесь окончания текущей операции.", 2);
+            self.toast(tr!("Дождитесь окончания текущей операции."), 2);
             return;
         }
         let deletion = match transfer::deletion_plan(&profile) {
@@ -223,18 +224,14 @@ impl App {
         };
         let size: u64 = deletion.paths.iter().map(|p| transfer::folder_size(p)).sum();
         let paths: Vec<String> = deletion.paths.iter().map(|p| p.display().to_string()).collect();
-        let mut text = format!(
-            "В Корзину уйдёт:\n{}\n({})\n\nМоды, настройки и миры этой сборки можно будет восстановить из Корзины.",
-            paths.join("\n"),
-            format_size(size)
-        );
+        let mut text = tr!("В Корзину уйдёт:\n{0}\n({1})\n\nМоды, настройки и миры этой сборки можно будет восстановить из Корзины.", paths.join("\n"), format_size(size));
         if !deletion.official_key.is_empty() {
-            text.push_str("\nУстановка пропадёт и из списка Minecraft Launcher.");
+            text.push_str(tr!("\nУстановка пропадёт и из списка Minecraft Launcher."));
         }
         let name = name.to_string();
-        self.confirm(&format!("Удалить «{name}» с диска?"), &text, "Удалить", true, move |app| {
+        self.confirm(&tr!("Удалить «{0}» с диска?", name), &text, tr!("Удалить"), true, move |app| {
             if game_running(&profile.game_dir()) {
-                app.toast("Закройте игру этой сборки — её файлы сейчас заняты.", 2);
+                app.toast(tr!("Закройте игру этой сборки — её файлы сейчас заняты."), 2);
                 return;
             }
             std::thread::spawn(move || {
@@ -247,9 +244,9 @@ impl App {
                         app.checked_at.retain(|(p, _)| *p != name);
                         app.save_config();
                         app.open_profile();
-                        app.toast(&format!("Сборка «{name}» удалена в Корзину."), 1);
+                        app.toast(&tr!("Сборка «{0}» удалена в Корзину.", name), 1);
                     }
-                    Err(e) => app.toast(&format!("Не удалось удалить сборку: {e:#}"), 3),
+                    Err(e) => app.toast(&tr!("Не удалось удалить сборку: {0}", format!("{:#}", e)), 3),
                 });
             });
         });
@@ -260,19 +257,19 @@ impl App {
     pub fn modpack_server(&mut self, name: &str) {
         let Some(profile) = self.config.profiles.get(name).cloned() else { return };
         let Some(state) = modpack::load_state(&profile.game_dir()) else {
-            self.toast("Сервер собирается из сборок, поставленных из каталога. Для остальных — «Ещё → Сборка для сервера (.zip)».", 2);
+            self.toast(tr!("Сервер собирается из сборок, поставленных из каталога. Для остальных — «Ещё → Сборка для сервера (.zip)»."), 2);
             return;
         };
         let home = std::env::var_os("USERPROFILE").map(PathBuf::from).unwrap_or_default();
-        let Some(folder) = rfd::FileDialog::new().set_title(format!("Пустая папка для сервера «{name}»")).set_directory(&home).pick_folder() else {
+        let Some(folder) = rfd::FileDialog::new().set_title(tr!("Пустая папка для сервера «{0}»", name)).set_directory(&home).pick_folder() else {
             return;
         };
         if !modpack::folder_is_empty(&folder) {
-            self.toast(&format!("Папка для сервера должна быть пустой: {}", folder.display()), 2);
+            self.toast(&tr!("Папка для сервера должна быть пустой: {0}", folder.display()), 2);
             return;
         }
         let title = name.to_string();
-        let (id, cancel) = self.new_job(format!("Сервер «{title}»"), None);
+        let (id, cancel) = self.new_job(tr!("Сервер «{0}»", title), None);
         let memory = java::recommended_memory(state["files"].as_array().map(|f| f.len()).unwrap_or(0), None);
         self.queue_work(Box::new(move || {
             let client = Client::default();
@@ -295,33 +292,29 @@ impl App {
             Ok(result) => {
                 if let Some(job) = self.job(id) {
                     job.state = if result.errors.is_empty() { 2 } else { 3 };
-                    job.text = if result.errors.is_empty() { "Готов".into() } else { format!("Не скачалось файлов: {}", result.errors.len()) };
+                    job.text = if result.errors.is_empty() { tr!("Готов").into() } else { tr!("Не скачалось файлов: {0}", result.errors.len()) };
                 }
                 let mut text = if result.official {
-                    format!("Сервер «{title}» готов — официальный серверный пакет автора сборки.")
+                    tr!("Сервер «{0}» готов — официальный серверный пакет автора сборки.", title)
                 } else {
-                    format!(
-                        "Сервер «{title}» готов: модов {}, убрано только клиентских {}. Как запустить — в README_SERVER.txt.",
-                        result.mods,
-                        result.client_only.len()
-                    )
+                    tr!("Сервер «{0}» готов: модов {1}, убрано только клиентских {2}. Как запустить — в README_SERVER.txt.", title, result.mods, result.client_only.len())
                 };
                 for error in result.errors.iter().take(3) {
                     text.push('\n');
                     text.push_str(error);
                 }
                 let folder = result.folder.clone();
-                self.toast_with(&text, if result.errors.is_empty() { 1 } else { 2 }, "Открыть папку", 30, move |_| {
+                self.toast_with(&text, if result.errors.is_empty() { 1 } else { 2 }, tr!("Открыть папку"), 30, move |_| {
                     ops::open(&folder.display().to_string())
                 });
             }
             Err(e) => {
                 if let Some(job) = self.job(id) {
                     job.state = 3;
-                    job.text = if cancelled { "Отменено".into() } else { format!("{e:#}") };
+                    job.text = if cancelled { tr!("Отменено").into() } else { format!("{e:#}") };
                 }
                 if !cancelled {
-                    self.toast(&format!("Сервер «{title}» не собран: {e:#}"), 3);
+                    self.toast(&tr!("Сервер «{0}» не собран: {1}", title, format!("{:#}", e)), 3);
                 }
             }
         }
@@ -350,7 +343,7 @@ impl App {
         let profile = self.config.profile().clone();
         let data = exporters::share_data(&self.mod_entries(), &profile.game_version, &profile.loader, strict);
         if data["mods"].as_object().is_none_or(|m| m.is_empty()) {
-            self.toast("Нет модов из каталогов — сначала проверьте обновления.", 2);
+            self.toast(tr!("Нет модов из каталогов — сначала проверьте обновления."), 2);
             return None;
         }
         Some(data)
@@ -359,17 +352,15 @@ impl App {
     pub fn share_open(&mut self) {
         let Some(data) = self.share_data(false) else { return };
         let count = data["mods"].as_object().map(|m| m.len()).unwrap_or(0);
-        let text = format!(
-            "Модов: {count}. Отправьте строку другу — он вставит её в «Ещё → Импортировать строку сборки» (в этой программе или в Python-версии)."
-        );
+        let text = tr!("Модов: {0}. Отправьте строку другу — он вставит её в «Ещё → Импортировать строку сборки» (в этой программе или в Python-версии).", count);
         let value = exporters::encode_share(&data);
         self.text_dialog(
             TextMode::Share(data),
-            "Поделиться списком модов",
+            tr!("Поделиться списком модов"),
             &self.config.current_profile.clone(),
             &text,
             &value,
-            "Закрепить текущие версии — получатель поставит точно такие же",
+            tr!("Закрепить текущие версии — получатель поставит точно такие же"),
             false,
             "",
         );
@@ -380,13 +371,13 @@ impl App {
         let value = serde_json::to_string_pretty(&data).unwrap_or_default();
         self.text_dialog(
             TextMode::ServerJson(data),
-            "JSON для сервера",
+            tr!("JSON для сервера"),
             &self.config.current_profile.clone(),
-            "Список модов сборки для сервера: клиенты скачают их по этому файлу.",
+            tr!("Список модов сборки для сервера: клиенты скачают их по этому файлу."),
             &value,
-            "Закрепить текущие версии — клиенты скачают точно такие же",
+            tr!("Закрепить текущие версии — клиенты скачают точно такие же"),
             false,
-            "Сохранить…",
+            tr!("Сохранить…"),
         );
     }
 
@@ -400,13 +391,13 @@ impl App {
     pub fn import_open_with(&mut self, value: &str) {
         self.text_dialog(
             TextMode::Import,
-            "Импорт сборки",
-            "Строка сборки",
-            "Вставьте строку, которой с вами поделились, или адрес JSON-файла сборки (http…). Моды поставятся в текущую сборку.",
+            tr!("Импорт сборки"),
+            tr!("Строка сборки"),
+            tr!("Вставьте строку, которой с вами поделились, или адрес JSON-файла сборки (http…). Моды поставятся в текущую сборку."),
             value,
-            "Точные версии, если автор их закрепил",
+            tr!("Точные версии, если автор их закрепил"),
             true,
-            "Найти моды",
+            tr!("Найти моды"),
         );
     }
 
@@ -423,14 +414,14 @@ impl App {
             .or_else(|| github::repo_from_urls(&e.jar_urls));
         self.text_dialog(
             TextMode::GithubLink(key),
-            "Страница на GitHub",
+            tr!("Страница на GitHub"),
             &e.name.clone(),
-            "Вставьте адрес репозитория мода (https://github.com/владелец/репозиторий). \
-             Программа будет брать обновления из его выпусков (Releases), как с Modrinth.",
+            tr!("Вставьте адрес репозитория мода (https://github.com/владелец/репозиторий). \
+             Программа будет брать обновления из его выпусков (Releases), как с Modrinth."),
             &current.map(|r| github::page_url(&r)).unwrap_or_default(),
             "",
             false,
-            "Связать",
+            tr!("Связать"),
         );
     }
 
@@ -438,10 +429,10 @@ impl App {
     pub fn github_unlink(&mut self, e: &ModEntry) {
         match github::set_link(&github::entry_link_key(e), Some("")) {
             Ok(()) => {
-                self.toast(&format!("«{}» больше не проверяется на GitHub", e.name), 1);
+                self.toast(&tr!("«{0}» больше не проверяется на GitHub", e.name), 1);
                 self.check();
             }
-            Err(err) => self.toast(&format!("Не удалось сохранить: {err:#}"), 3),
+            Err(err) => self.toast(&tr!("Не удалось сохранить: {0}", format!("{:#}", err)), 3),
         }
     }
 
@@ -463,8 +454,8 @@ impl App {
     pub fn text_copy(&mut self) {
         let value = ui_of(self).get_td_value().to_string();
         match arboard::Clipboard::new().and_then(|mut c| c.set_text(value)) {
-            Ok(()) => self.toast("Скопировано", 1),
-            Err(e) => self.toast(&format!("Не удалось скопировать: {e}"), 3),
+            Ok(()) => self.toast(tr!("Скопировано"), 1),
+            Err(e) => self.toast(&tr!("Не удалось скопировать: {0}", e), 3),
         }
     }
 
@@ -478,10 +469,10 @@ impl App {
         match self.tools.text.take() {
             Some(TextMode::ServerJson(data)) => {
                 ui.set_td_visible(false);
-                let Some(path) = save_dialog("Сохранить JSON для сервера", "modpack.json", ("JSON", &["json"])) else { return };
+                let Some(path) = save_dialog(tr!("Сохранить JSON для сервера"), "modpack.json", ("JSON", &["json"])) else { return };
                 match exporters::save_server_json(&path, &data) {
-                    Ok(()) => self.toast(&format!("Файл сохранён: {}", path.display()), 1),
-                    Err(e) => self.toast(&format!("Не удалось сохранить файл: {e:#}"), 3),
+                    Ok(()) => self.toast(&tr!("Файл сохранён: {0}", path.display()), 1),
+                    Err(e) => self.toast(&tr!("Не удалось сохранить файл: {0}", format!("{:#}", e)), 3),
                 }
             }
             Some(TextMode::Import) => {
@@ -491,7 +482,7 @@ impl App {
                 if text.is_empty() {
                     return;
                 }
-                ui.set_td_error("Ищем совместимые версии…".into());
+                ui.set_td_error(tr!("Ищем совместимые версии…").into());
                 let profile = self.config.profile().clone();
                 let installed: HashSet<String> = self.mod_entries().iter().filter_map(|e| e.project_id.clone()).collect();
                 std::thread::spawn(move || {
@@ -511,17 +502,17 @@ impl App {
             Some(TextMode::GithubLink(key)) => {
                 let text = ui.get_td_value().trim().to_string();
                 let Some(repo) = github::parse_repo(&text) else {
-                    ui.set_td_error("Не похоже на адрес репозитория: нужна ссылка вида https://github.com/владелец/репозиторий".into());
+                    ui.set_td_error(tr!("Не похоже на адрес репозитория: нужна ссылка вида https://github.com/владелец/репозиторий").into());
                     self.tools.text = Some(TextMode::GithubLink(key));
                     return;
                 };
                 self.text_cancel();
                 match github::set_link(&key, Some(&repo)) {
                     Ok(()) => {
-                        self.toast(&format!("Мод связан с {repo} — проверяю выпуски на GitHub…"), 1);
+                        self.toast(&tr!("Мод связан с {0} — проверяю выпуски на GitHub…", repo), 1);
                         self.check();
                     }
-                    Err(e) => self.toast(&format!("Не удалось сохранить связь: {e:#}"), 3),
+                    Err(e) => self.toast(&tr!("Не удалось сохранить связь: {0}", format!("{:#}", e)), 3),
                 }
             }
             other => {
@@ -536,7 +527,7 @@ impl App {
         let (request, found) = match result {
             Ok(found) => found,
             Err(e) => {
-                ui.set_td_error(format!("Не удалось прочитать строку: {e:#}").into());
+                ui.set_td_error(tr!("Не удалось прочитать строку: {0}", format!("{:#}", e)).into());
                 return;
             }
         };
@@ -544,32 +535,29 @@ impl App {
         let profile = self.config.profile().clone();
         if found.items.is_empty() {
             let text = if found.already > 0 {
-                "Все моды из строки уже стоят в этой сборке.".to_string()
+                tr!("Все моды из строки уже стоят в этой сборке.").to_string()
             } else {
-                format!("Не нашлось версий модов для Minecraft {} · {}.", profile.game_version, profile.loader)
+                tr!("Не нашлось версий модов для Minecraft {0} · {1}.", profile.game_version, profile.loader)
             };
             self.toast(&text, 2);
             return;
         }
         let Some(dir) = self.content_dir_for(Content::Mods) else {
-            self.toast("У сборки не указана папка игры", 3);
+            self.toast(tr!("У сборки не указана папка игры"), 3);
             return;
         };
-        let mut text = format!("Найдено модов: {} из {}.", found.items.len(), request.mods.len());
+        let mut text = tr!("Найдено модов: {0} из {1}.", found.items.len(), request.mods.len());
         if found.already > 0 {
-            text.push_str(&format!(" Уже стоят: {}.", found.already));
+            text.push_str(&tr!(" Уже стоят: {0}.", found.already));
         }
         if !found.missing.is_empty() {
-            text.push_str(&format!(" Нет версии для этой игры: {}.", names_list(&found.missing, 6)));
+            text.push_str(&tr!(" Нет версии для этой игры: {0}.", names_list(&found.missing, 6)));
         }
         if request.game_version != profile.game_version || request.loader != profile.loader {
-            text.push_str(&format!(
-                "\n\nСтрока сделана для Minecraft {} ({}), а у этой сборки {} ({}) — поставятся версии под вашу.",
-                request.game_version, request.loader, profile.game_version, profile.loader
-            ));
+            text.push_str(&tr!("\n\nСтрока сделана для Minecraft {0} ({1}), а у этой сборки {2} ({3}) — поставятся версии под вашу.", request.game_version, request.loader, profile.game_version, profile.loader));
         }
         let ImportFound { items, names, .. } = found;
-        self.confirm(&format!("Установить {} модов в «{}»?", items.len(), self.config.current_profile), &text, "Установить", false, move |app| {
+        self.confirm(&tr!("Установить {0} модов в «{1}»?", items.len(), self.config.current_profile), &text, tr!("Установить"), false, move |app| {
             app.install_items(items, names, dir);
         });
     }
@@ -577,8 +565,8 @@ impl App {
     /// Ставит готовый список версий в папку одной операцией (её можно откатить).
     fn install_items(&mut self, items: Vec<(String, Version)>, names: Vec<String>, dir: PathBuf) {
         let profile_name = self.config.current_profile.clone();
-        self.log(&format!("Импорт сборки: {} модов → {}", items.len(), dir.display()));
-        self.toast(&format!("Ставим модов: {}…", items.len()), 0);
+        self.log(&tr!("Импорт сборки: {0} модов → {1}", items.len(), dir.display()));
+        self.toast(&tr!("Ставим модов: {0}…", items.len()), 0);
         std::thread::spawn(move || {
             let client = Client::default();
             let outcomes = catalog::install(client.agent(), &items, &names, &dir, &|_, _, _| {}, &AtomicBool::new(false));
@@ -587,9 +575,9 @@ impl App {
                 let failed: Vec<String> =
                     names.iter().zip(&outcomes).filter(|(_, o)| !o.is_ok()).map(|(n, _)| n.clone()).collect();
                 if failed.is_empty() {
-                    app.toast(&format!("Установлено модов: {ok}"), 1);
+                    app.toast(&tr!("Установлено модов: {0}", ok), 1);
                 } else {
-                    app.toast(&format!("Установлено: {ok}. Не удалось: {}", names_list(&failed, 6)), 3);
+                    app.toast(&tr!("Установлено: {0}. Не удалось: {1}", ok, names_list(&failed, 6)), 3);
                 }
                 if app.config.current_profile == profile_name {
                     app.forget_results();
@@ -605,29 +593,29 @@ impl App {
         let profile = self.config.profile().clone();
         let entries = self.mod_entries();
         let name = self.config.current_profile.clone();
-        self.toast("Узнаём версию загрузчика…", 0);
+        self.toast(tr!("Узнаём версию загрузчика…"), 0);
         std::thread::spawn(move || {
             let version = loader_version_or_latest(Client::default().agent(), &profile);
             post(move |app| {
                 if version.is_empty() {
-                    app.toast(&format!("Не удалось определить версию загрузчика {} для {}.", profile.loader, profile.game_version), 3);
+                    app.toast(&tr!("Не удалось определить версию загрузчика {0} для {1}.", profile.loader, profile.game_version), 3);
                     return;
                 }
                 let (index, skipped) = exporters::mrpack_index(&entries, &profile.game_version, &profile.loader, &version, &name);
                 if !skipped.is_empty() {
-                    app.toast(&format!("Не попадут в .mrpack (формат поддерживает только Modrinth): {}", names_list(&skipped, 6)), 2);
+                    app.toast(&tr!("Не попадут в .mrpack (формат поддерживает только Modrinth): {0}", names_list(&skipped, 6)), 2);
                 }
                 let count = index["files"].as_array().map(|f| f.len()).unwrap_or(0);
                 if count == 0 {
-                    app.toast("Нет модов с Modrinth — сначала проверьте обновления.", 2);
+                    app.toast(tr!("Нет модов с Modrinth — сначала проверьте обновления."), 2);
                     return;
                 }
-                let Some(path) = save_dialog("Сохранить .mrpack", &format!("{}.mrpack", modpack::safe_name(&name)), ("Modrinth Modpack", &["mrpack"])) else {
+                let Some(path) = save_dialog(tr!("Сохранить .mrpack"), &format!("{}.mrpack", modpack::safe_name(&name)), ("Modrinth Modpack", &["mrpack"])) else {
                     return;
                 };
                 match exporters::write_mrpack(&path, &index) {
-                    Ok(()) => app.toast(&format!("Сборка ({count} модов) сохранена в {}", path.display()), 1),
-                    Err(e) => app.toast(&format!("Не удалось сохранить файл: {e:#}"), 3),
+                    Ok(()) => app.toast(&tr!("Сборка ({0} модов) сохранена в {1}", count, path.display()), 1),
+                    Err(e) => app.toast(&tr!("Не удалось сохранить файл: {0}", format!("{:#}", e)), 3),
                 }
             });
         });
@@ -635,12 +623,12 @@ impl App {
 
     pub fn export_curseforge(&mut self) {
         let name = self.config.current_profile.clone();
-        let Some(path) = save_dialog("Сохранить сборку CurseForge", &format!("{}.zip", modpack::safe_name(&name)), ("CurseForge Modpack", &["zip"])) else {
+        let Some(path) = save_dialog(tr!("Сохранить сборку CurseForge"), &format!("{}.zip", modpack::safe_name(&name)), ("CurseForge Modpack", &["zip"])) else {
             return;
         };
         let profile = self.config.profile().clone();
         let entries = self.mod_entries();
-        self.toast("Собираем сборку CurseForge…", 0);
+        self.toast(tr!("Собираем сборку CurseForge…"), 0);
         std::thread::spawn(move || {
             let cf = curseforge::Client::default();
             let version = loader_version_or_latest(cf.agent(), &profile);
@@ -656,13 +644,13 @@ impl App {
             );
             post(move |app| match result {
                 Ok((linked, embedded)) => app.toast_with(
-                    &format!("Сборка CurseForge сохранена: модов по ссылке — {linked}, внутри архива — {embedded}."),
+                    &tr!("Сборка CurseForge сохранена: модов по ссылке — {0}, внутри архива — {1}.", linked, embedded),
                     1,
-                    "Показать",
+                    tr!("Показать"),
                     15,
                     move |_| ops::show_in_explorer(&path),
                 ),
-                Err(e) => app.toast(&format!("Не удалось собрать архив: {e:#}"), 3),
+                Err(e) => app.toast(&tr!("Не удалось собрать архив: {0}", format!("{:#}", e)), 3),
             });
         });
     }
@@ -671,27 +659,24 @@ impl App {
         let entries = self.mod_entries();
         let (for_server, client_only) = server::split_entries(&entries);
         if for_server.is_empty() && client_only.is_empty() {
-            self.toast("В сборке нет включённых модов.", 2);
+            self.toast(tr!("В сборке нет включённых модов."), 2);
             return;
         }
         let paths: Vec<PathBuf> = for_server.iter().map(|e| e.path.clone()).collect();
         let skipped: Vec<String> = client_only.iter().map(|e| if e.name.is_empty() { e.file_name.clone() } else { e.name.clone() }).collect();
-        let mut text = format!(
-            "В архив войдут модов: {}, настройки (config) и сервер загрузчика со скриптами запуска.",
-            paths.len()
-        );
+        let mut text = tr!("В архив войдут модов: {0}, настройки (config) и сервер загрузчика со скриптами запуска.", paths.len());
         if skipped.is_empty() {
-            text.push_str(" Модов «только для клиента» не нашлось (если проверки ещё не было, о сторонах модов ничего не известно).");
+            text.push_str(tr!(" Модов «только для клиента» не нашлось (если проверки ещё не было, о сторонах модов ничего не известно)."));
         } else {
-            text.push_str(&format!("\n\nНе войдут (только для клиента): {}.", names_list(&skipped, 10)));
+            text.push_str(&tr!("\n\nНе войдут (только для клиента): {0}.", names_list(&skipped, 10)));
         }
         let name = self.config.current_profile.clone();
         let profile = self.config.profile().clone();
-        self.confirm("Сборка для сервера", &text, "Сохранить…", false, move |app| {
-            let Some(path) = save_dialog("Сохранить сборку для сервера", &format!("{}-server.zip", modpack::safe_name(&name)), ("ZIP", &["zip"])) else {
+        self.confirm(tr!("Сборка для сервера"), &text, tr!("Сохранить…"), false, move |app| {
+            let Some(path) = save_dialog(tr!("Сохранить сборку для сервера"), &format!("{}-server.zip", modpack::safe_name(&name)), ("ZIP", &["zip"])) else {
                 return;
             };
-            app.toast("Собираем сборку для сервера…", 0);
+            app.toast(tr!("Собираем сборку для сервера…"), 0);
             let memory = java::recommended_memory(paths.len(), None);
             std::thread::spawn(move || {
                 let client = Client::default();
@@ -715,14 +700,14 @@ impl App {
                         }
                         let path = result.path.clone();
                         app.toast_with(
-                            &format!("Сборка для сервера готова: {} модов. Как запустить — в README_SERVER.txt.", result.mods),
+                            &tr!("Сборка для сервера готова: {0} модов. Как запустить — в README_SERVER.txt.", result.mods),
                             1,
-                            "Показать",
+                            tr!("Показать"),
                             12,
                             move |_| ops::show_in_explorer(&path),
                         );
                     }
-                    Err(e) => app.toast(&format!("Не удалось собрать архив: {e:#}"), 3),
+                    Err(e) => app.toast(&tr!("Не удалось собрать архив: {0}", format!("{:#}", e)), 3),
                 });
             });
         });

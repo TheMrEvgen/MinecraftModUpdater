@@ -2,6 +2,7 @@
 //! программа раз в пару секунд смотрит «Загрузки» и кладёт скачанное браузером в сборку; если на Modrinth есть
 //! похожий файл, его можно скачать оттуда (с честной пометкой, что он не тот же самый).
 
+use mmu_core::tr;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -83,9 +84,9 @@ impl App {
                 let present = !missing.contains(&f.path);
                 let status = match m.done.get(&f.path) {
                     Some(text) => text.clone(),
-                    None if present => "✓ на месте".into(),
-                    None if m.busy.contains(&f.path) => "качаем с Modrinth…".into(),
-                    None => "ждём в «Загрузках»".into(),
+                    None if present => tr!("✓ на месте").into(),
+                    None if m.busy.contains(&f.path) => tr!("качаем с Modrinth…").into(),
+                    None => tr!("ждём в «Загрузках»").into(),
                 };
                 ManualRow {
                     name: if f.name.is_empty() { f.path.rsplit('/').next().unwrap_or(&f.path).into() } else { f.name.as_str().into() },
@@ -101,9 +102,9 @@ impl App {
         m.rows.set_vec(rows);
         let left = missing.len();
         let summary = if left == 0 {
-            "Все файлы на месте — сборка готова.".to_string()
+            tr!("Все файлы на месте — сборка готова.").to_string()
         } else {
-            format!("Осталось скачать: {left} из {}.", m.items.len())
+            tr!("Осталось скачать: {0} из {1}.", left, m.items.len())
         };
         if left == 0 {
             m.timer.stop();
@@ -131,7 +132,7 @@ impl App {
                 let Some(m) = app.manual.as_mut() else { return };
                 m.scanning = false;
                 for path in picked {
-                    m.done.insert(path, "✓ взят из «Загрузок»".into());
+                    m.done.insert(path, tr!("✓ взят из «Загрузок»").into());
                 }
                 app.manual_refresh();
             });
@@ -159,12 +160,9 @@ impl App {
         let Some(m) = self.manual.as_ref() else { return };
         let Some(item) = m.items.get(index).cloned() else { return };
         let Some(sub) = m.substitutes.get(&item.path).cloned() else { return };
-        let text = format!(
-            "Скачать «{}» {} с Modrinth вместо файла из сборки?\n\nЭто не тот же самый файл: автор сборки выбрал другую его \
-             сборку. Обычно такой файл подходит, но если игра поведёт себя странно — скачайте оригинал с CurseForge.",
-            sub.title, sub.version
-        );
-        self.confirm("Похожий файл с Modrinth", &text, "Скачать с Modrinth", false, move |app| {
+        let text = tr!("Скачать «{0}» {1} с Modrinth вместо файла из сборки?\n\nЭто не тот же самый файл: автор сборки выбрал другую его \
+             сборку. Обычно такой файл подходит, но если игра поведёт себя странно — скачайте оригинал с CurseForge.", sub.title, sub.version);
+        self.confirm(tr!("Похожий файл с Modrinth"), &text, tr!("Скачать с Modrinth"), false, move |app| {
             let Some(m) = app.manual.as_mut() else { return };
             m.busy.push(item.path.clone());
             let game_dir = m.game_dir.clone();
@@ -176,10 +174,10 @@ impl App {
                     m.busy.retain(|p| p != &item.path);
                     match result {
                         Ok(_) => {
-                            m.done.insert(item.path.clone(), "✓ с Modrinth (похожий)".into());
+                            m.done.insert(item.path.clone(), tr!("✓ с Modrinth (похожий)").into());
                         }
                         Err(e) => {
-                            let text = format!("Не скачался {}: {e:#}", item.name);
+                            let text = tr!("Не скачался {0}: {1}", item.name, format!("{:#}", e));
                             app.toast(&text, 3);
                         }
                     }

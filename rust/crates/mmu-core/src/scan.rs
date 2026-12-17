@@ -64,7 +64,7 @@ pub fn list_files(dir: &Path, content: Content) -> Result<Vec<PathBuf>> {
         return Ok(Vec::new());
     }
     let mut files: Vec<PathBuf> = fs::read_dir(dir)
-        .with_context(|| format!("не открывается папка {}", dir.display()))?
+        .with_context(|| tr!("не открывается папка {0}", dir.display()))?
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
         .map(|e| e.path())
@@ -118,7 +118,7 @@ pub fn index_content_with(
         }
     }
     if !fresh.is_empty() {
-        progress(&format!("Чтение {} новых или изменённых файлов из {}…", fresh.len(), total));
+        progress(&tr!("Чтение {0} новых или изменённых файлов из {1}…", fresh.len(), total));
         let read = parallel_map(&fresh, 4, |&i| {
             let path = &files[i];
             let file_name = path.file_name().unwrap().to_string_lossy().into_owned();
@@ -128,7 +128,7 @@ pub fn index_content_with(
                 let name = jar::enabled_name(&file_name);
                 jar::JarMeta { name: name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name).to_string(), ..Default::default() }
             };
-            hash::sha1(path).map(|sha1| (sha1, meta)).with_context(|| format!("не читается {file_name}"))
+            hash::sha1(path).map(|sha1| (sha1, meta)).with_context(|| tr!("не читается {0}", file_name))
         });
         let mut new_records = Vec::new();
         for (&i, result) in fresh.iter().zip(read) {
@@ -175,7 +175,7 @@ pub fn wrong_game_reason(info: &Version, game_version: &str, loader: Loader) -> 
     if !game_version.is_empty() && !games.is_empty() && !games.contains(&game_version) {
         let tail = &games[games.len().saturating_sub(2)..];
         let more = if games.len() > 2 { "…" } else { "" };
-        return Some(format!("сделан для Minecraft {}{more} — версии для {game_version} пока нет", tail.join(", ")));
+        return Some(tr!("сделан для Minecraft {0}{1} — версии для {2} пока нет", tail.join(", "), more, game_version));
     }
     let loaders: Vec<String> = info.loaders.iter().map(|l| l.to_ascii_lowercase()).collect();
     let known: Vec<&str> = Loader::ALL.iter().map(|l| l.as_str()).filter(|k| loaders.iter().any(|l| l == k)).collect();
@@ -188,7 +188,7 @@ pub fn wrong_game_reason(info: &Version, game_version: &str, loader: Loader) -> 
         }
         let mut names = known.clone();
         names.sort_unstable();
-        return Some(format!("сделан для {} — версии для {loader} пока нет", names.join(", ")));
+        return Some(tr!("сделан для {0} — версии для {1} пока нет", names.join(", "), loader));
     }
     None
 }
@@ -244,8 +244,8 @@ pub fn mark_known_conflicts(entries: &mut [ModEntry]) {
     for (a, b) in KNOWN_CONFLICTS {
         if let (Some(&i), Some(&j)) = (present.get(a), present.get(b)) {
             if i != j {
-                add.push((i, format!("несовместим с {}", entries[j].name)));
-                add.push((j, format!("несовместим с {}", entries[i].name)));
+                add.push((i, tr!("несовместим с {0}", entries[j].name)));
+                add.push((j, tr!("несовместим с {0}", entries[i].name)));
             }
         }
     }
@@ -322,7 +322,7 @@ pub fn scan_with(
     let has_deps = options.content.has_dependencies();
     let loaders = options.content.loaders(options.loader);
 
-    progress(&format!("Запрос сведений о {} файлах с Modrinth…", entries.len()));
+    progress(&tr!("Запрос сведений о {0} файлах с Modrinth…", entries.len()));
     let hashes: Vec<String> = entries.iter().map(|e| e.sha1.clone()).collect();
     // Modrinth недоступен — показываем то, что запомнили при прошлых проверках
     let installed = match client.versions_by_hashes(&hashes) {
@@ -334,10 +334,10 @@ pub fn scan_with(
         }
         Err(e) => match cache.as_ref().map(|c| c.versions(&hashes)).filter(|v| !v.is_empty()) {
             Some(known) => {
-                report.warnings.push(format!("Modrinth не ответил — показаны сведения прошлой проверки ({e:#})"));
+                report.warnings.push(tr!("Modrinth не ответил — показаны сведения прошлой проверки ({0})", format!("{:#}", e)));
                 known
             }
-            None => return Err(e).context("Modrinth не ответил — проверьте интернет"),
+            None => return Err(e).context(tr!("Modrinth не ответил — проверьте интернет")),
         },
     };
     for entry in &mut entries {
@@ -356,11 +356,11 @@ pub fn scan_with(
     let main_of = mark_duplicates(&mut entries);
 
     let main_hashes: Vec<String> = main_of.values().map(|&i| entries[i].sha1.clone()).collect();
-    progress(&format!("Проверка обновлений для {} модов…", main_hashes.len()));
+    progress(&tr!("Проверка обновлений для {0} модов…", main_hashes.len()));
     let latest = match client.latest_by_hashes(&main_hashes, &options.game_version, &loaders, options.channel.version_types()) {
         Ok(latest) => latest,
         Err(e) => {
-            report.warnings.push(format!("Не удалось получить последние версии: {e:#}"));
+            report.warnings.push(tr!("Не удалось получить последние версии: {0}", format!("{:#}", e)));
             HashMap::new()
         }
     };
@@ -410,7 +410,7 @@ pub fn scan_with(
         requirements.retain(|pid, _| missing.iter().any(|m| &m.project_id == pid) || main_of.contains_key(pid));
     }
     if !missing.is_empty() {
-        progress(&format!("Поиск {} недостающих зависимостей…", missing.len()));
+        progress(&tr!("Поиск {0} недостающих зависимостей…", missing.len()));
         let ids: Vec<String> = missing.iter().map(|m| m.project_id.clone()).collect();
         let found = parallel_map(&ids, 4, |pid| {
             catalog::latest_version(client, pid, &options.game_version, &loaders, options.channel).ok().flatten()
@@ -423,9 +423,9 @@ pub fn scan_with(
     let mut ids: Vec<String> = main_of.keys().cloned().chain(missing.iter().map(|m| m.project_id.clone())).collect();
     ids.sort();
     ids.dedup();
-    progress(&format!("Запрос сведений о {} проектах…", ids.len()));
+    progress(&tr!("Запрос сведений о {0} проектах…", ids.len()));
     let projects = client.projects(&ids).unwrap_or_else(|e| {
-        report.warnings.push(format!("Не удалось получить названия модов: {e:#}"));
+        report.warnings.push(tr!("Не удалось получить названия модов: {0}", format!("{:#}", e)));
         HashMap::new()
     });
     for m in &mut missing {
@@ -448,14 +448,14 @@ pub fn scan_with(
     }
     for (i, pid) in incompatible {
         let name = projects.get(&pid).map(|p| p.title.clone()).unwrap_or(pid);
-        entries[i].issues.push(format!("несовместим с {name}"));
+        entries[i].issues.push(tr!("несовместим с {0}", name));
     }
     for (pid, versions) in &requirements {
         if versions.len() > 1 {
             let name = projects.get(pid).map(|p| p.title.clone()).unwrap_or_else(|| pid.clone());
             for &i in main_of.values() {
                 if entries[i].deps.iter().any(|(d, t)| d == pid && t == "required") {
-                    entries[i].issues.push(format!("конфликт версий {name}"));
+                    entries[i].issues.push(tr!("конфликт версий {0}", name));
                 }
             }
         }
@@ -556,7 +556,7 @@ fn curseforge_entries(
     if unknown.is_empty() {
         return;
     }
-    progress(&format!("Ищем {} модов на CurseForge…", unknown.len()));
+    progress(&tr!("Ищем {0} модов на CurseForge…", unknown.len()));
     // Отпечатки неизменённых файлов — из кэша (MurmurHash2 по всему файлу считается долго)
     let sha1s: Vec<String> = unknown.iter().map(|&i| entries[i].sha1.clone()).collect();
     let known = cache.as_ref().map(|c| c.fingerprints(&sha1s)).unwrap_or_default();
@@ -583,7 +583,7 @@ fn curseforge_entries(
     }) {
         Ok(r) => r,
         Err(e) => {
-            report.warnings.push(format!("CurseForge недоступен: {e:#}"));
+            report.warnings.push(tr!("CurseForge недоступен: {0}", format!("{:#}", e)));
             return;
         }
     };
@@ -712,7 +712,7 @@ fn add_missing(entries: &mut Vec<ModEntry>, missing: Vec<Missing>, loader: Loade
         required_by.sort_by_key(|n| n.to_lowercase());
         required_by.dedup();
         for &p in &parents {
-            let issue = format!("нужен {name}");
+            let issue = tr!("нужен {0}", name);
             if !entries[p].issues.contains(&issue) {
                 entries[p].issues.push(issue);
             }

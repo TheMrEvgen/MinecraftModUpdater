@@ -1,6 +1,7 @@
 //! Обновление программы: проверка выпусков `rust-v*`, загрузка с проверкой SHA-256, замена .exe и перезапуск
 //! (как `window/app.py` + `self_update.py` Python-версии).
 
+use mmu_core::tr;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -39,7 +40,7 @@ impl App {
         if let Ok(exe) = std::env::current_exe() {
             let removed = self_update::cleanup_old(&exe);
             if removed > 0 {
-                self.log(&format!("Удалены старые файлы программы после обновления: {removed}"));
+                self.log(&tr!("Удалены старые файлы программы после обновления: {0}", removed));
             }
         }
         let last = self.config.settings.get("app_update_last_check").and_then(|v| v.as_f64()).unwrap_or(0.0);
@@ -55,14 +56,14 @@ impl App {
         let text = if !state.status.is_empty() {
             state.status.clone()
         } else if let Some(release) = &state.release {
-            format!("Доступна версия {} (у вас {}).", release.version, mmu_core::VERSION)
+            tr!("Доступна версия {0} (у вас {1}).", release.version, mmu_core::VERSION)
         } else if let Some(last) = self.config.settings.get("app_update_last_check").and_then(|v| v.as_f64()).filter(|l| *l > 0.0) {
             let when = chrono::DateTime::from_timestamp(last as i64, 0)
                 .map(|d| d.with_timezone(&chrono::Local).format("%d.%m.%Y %H:%M").to_string())
                 .unwrap_or_default();
-            format!("Версия {} — последняя (проверено {when}).", mmu_core::VERSION)
+            tr!("Версия {0} — последняя (проверено {1}).", mmu_core::VERSION, when)
         } else {
-            format!("Версия {}.", mmu_core::VERSION)
+            tr!("Версия {0}.", mmu_core::VERSION)
         };
         ui.set_app_update_text(text.into());
         ui.set_app_update_available(state.release.is_some());
@@ -83,7 +84,7 @@ impl App {
             return;
         }
         self.app_update.busy = true;
-        self.app_update.status = "Проверяю…".into();
+        self.app_update.status = tr!("Проверяю…").into();
         self.refresh_app_update();
         std::thread::spawn(move || {
             let result = self_update::check(Client::default().agent(), mmu_core::VERSION);
@@ -103,15 +104,15 @@ impl App {
                 match release {
                     Some(release) if manual => self.app_update_offer(release),
                     Some(release) => {
-                        let text = format!("Доступна новая версия программы: {}", release.version);
-                        self.toast_with(&text, 1, "Подробнее", 15, move |app| app.app_update_offer(release));
+                        let text = tr!("Доступна новая версия программы: {0}", release.version);
+                        self.toast_with(&text, 1, tr!("Подробнее"), 15, move |app| app.app_update_offer(release));
                     }
-                    None if manual => self.toast("Установлена последняя версия программы", 1),
+                    None if manual => self.toast(tr!("Установлена последняя версия программы"), 1),
                     None => {}
                 }
             }
-            Err(e) if manual => self.toast(&format!("Не удалось проверить обновления: {e:#}"), 3),
-            Err(e) => self.log(&format!("Проверка обновлений программы: {e:#}")),
+            Err(e) if manual => self.toast(&tr!("Не удалось проверить обновления: {0}", format!("{:#}", e)), 3),
+            Err(e) => self.log(&tr!("Проверка обновлений программы: {0}", format!("{:#}", e))),
         }
         self.refresh_app_update();
     }
@@ -121,28 +122,28 @@ impl App {
         if !text.is_empty() {
             text.push_str("\n\n");
         }
-        text.push_str("Программа скачает новую версию, проверит контрольную сумму и перезапустится. Сборки и настройки останутся.");
-        let title = format!("Версия {} (у вас {})", release.version, mmu_core::VERSION);
-        self.confirm_or(&title, &text, "Обновить", move |app| app.app_update_install(release), |_| {});
+        text.push_str(tr!("Программа скачает новую версию, проверит контрольную сумму и перезапустится. Сборки и настройки останутся."));
+        let title = tr!("Версия {0} (у вас {1})", release.version, mmu_core::VERSION);
+        self.confirm_or(&title, &text, tr!("Обновить"), move |app| app.app_update_install(release), |_| {});
     }
 
     fn app_update_install(&mut self, release: Release) {
         if cfg!(debug_assertions) {
-            self.toast("Отладочная сборка не обновляется сама — соберите программу заново", 2);
+            self.toast(tr!("Отладочная сборка не обновляется сама — соберите программу заново"), 2);
             return;
         }
         if self.busy {
-            self.toast("Дождитесь окончания проверки или обновления модов", 2);
+            self.toast(tr!("Дождитесь окончания проверки или обновления модов"), 2);
             return;
         }
         let Ok(current) = std::env::current_exe() else {
-            self.toast("Не удалось определить файл программы", 3);
+            self.toast(tr!("Не удалось определить файл программы"), 3);
             return;
         };
         self.app_update.busy = true;
-        self.app_update.status = format!("Скачиваю версию {}…", release.version);
+        self.app_update.status = tr!("Скачиваю версию {0}…", release.version);
         self.refresh_app_update();
-        self.toast(&format!("Скачиваю версию {}…", release.version), 0);
+        self.toast(&tr!("Скачиваю версию {0}…", release.version), 0);
         let cancel = self.app_update.cancel.clone();
         std::thread::spawn(move || {
             let last = std::sync::Mutex::new(0u64);
@@ -152,7 +153,7 @@ impl App {
                 if percent >= *last + 5 {
                     *last = percent;
                     post(move |app| {
-                        app.app_update.status = format!("Скачиваю… {percent}%");
+                        app.app_update.status = tr!("Скачиваю… {0}%", percent);
                         app.refresh_app_update();
                     });
                 }
@@ -168,7 +169,7 @@ impl App {
         self.app_update.status.clear();
         match result {
             Ok(exe) => {
-                self.log("Программа обновлена — перезапуск");
+                self.log(tr!("Программа обновлена — перезапуск"));
                 instance::stop();
                 let mut command = std::process::Command::new(&exe);
                 command.arg(instance::RESTART_FLAG);
@@ -176,10 +177,10 @@ impl App {
                     Ok(_) => {
                         let _ = slint::quit_event_loop();
                     }
-                    Err(e) => self.toast(&format!("Новая версия установлена, но не запустилась ({e}) — откройте программу заново"), 3),
+                    Err(e) => self.toast(&tr!("Новая версия установлена, но не запустилась ({0}) — откройте программу заново", e), 3),
                 }
             }
-            Err(e) => self.toast(&format!("Не удалось обновить программу: {e:#}"), 3),
+            Err(e) => self.toast(&tr!("Не удалось обновить программу: {0}", format!("{:#}", e)), 3),
         }
         self.refresh_app_update();
     }

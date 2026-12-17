@@ -66,7 +66,7 @@ pub fn build(entries: &[ModEntry], personal: &Personal, now: DateTime<Utc>, top:
         let mut cats: Vec<String> =
             entry_tags(e, personal).into_iter().filter(|(k, _)| k.starts_with("cat:")).map(|(_, t)| t).collect();
         if cats.is_empty() {
-            cats.push("без категории".to_string());
+            cats.push(tr!("без категории").to_string());
         }
         for title in cats {
             let slot = by_category.entry(title).or_default();
@@ -91,7 +91,7 @@ pub fn build(entries: &[ModEntry], personal: &Personal, now: DateTime<Utc>, top:
 
     let mut sides: Vec<(&'static str, &'static str, usize)> = SIDES
         .iter()
-        .filter_map(|(key, title, query)| sides.get(key).map(|&n| (*title, *query, n)))
+        .filter_map(|(key, title, query)| sides.get(key).map(|&n| (crate::i18n::tr(title), *query, n)))
         .collect();
     sides.sort_by_key(|s| std::cmp::Reverse(s.2));
 

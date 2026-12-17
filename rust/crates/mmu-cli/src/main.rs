@@ -3,6 +3,7 @@
 //! Коды возврата как у Python-версии: 0 — успех, 1 — часть модов не обновилась,
 //! 2 — ошибка параметров, 3 — файлы заняты (игра запущена).
 
+use mmu_core::tr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
@@ -71,13 +72,13 @@ impl Target {
     fn resolve(&self) -> Result<(PathBuf, ScanOptions)> {
         let found = detect::detect(&self.path);
         let Some(game_version) = self.game_version.clone().or(found.game_version) else {
-            bail!("Не удалось определить версию игры — укажите --game-version");
+            bail!(tr!("Не удалось определить версию игры — укажите --game-version"));
         };
         let Some(loader) = self.loader.or(found.loader) else {
-            bail!("Не удалось определить загрузчик — укажите --loader");
+            bail!(tr!("Не удалось определить загрузчик — укажите --loader"));
         };
         if !found.mods_dir.is_dir() {
-            bail!("Папка mods не найдена: {}", found.mods_dir.display());
+            bail!(tr!("Папка mods не найдена: {0}", found.mods_dir.display()));
         }
         Ok((found.mods_dir, ScanOptions::mods(&game_version, loader, self.channel)))
     }
@@ -93,7 +94,7 @@ fn end_progress() {
 
 fn run_scan(target: &Target) -> Result<(PathBuf, scan::ScanReport)> {
     let (mods_dir, options) = target.resolve()?;
-    eprintln!("Папка: {}\nИгра: {} · {}", mods_dir.display(), options.game_version, options.loader);
+    eprintln!("{}", tr!("Папка: {0}\nИгра: {1} · {2}", mods_dir.display(), options.game_version, options.loader));
     let report = scan::scan(&mods_dir, &options, &Client::default(), &progress);
     end_progress();
     let report = report?;
@@ -113,7 +114,7 @@ fn print_table(report: &scan::ScanReport) {
             line += &format!(" → {new}");
         }
         if e.disabled {
-            line += "  (выключен)";
+            line += tr!("  (выключен)");
         }
         if e.source() != "Modrinth" && e.status != Status::NotFound {
             line += &format!("  [{}]", e.source());
@@ -123,22 +124,15 @@ fn print_table(report: &scan::ScanReport) {
             line += &format!("  — {}", issues.join(", "));
         }
         if e.status == Status::Required && !e.required_by.is_empty() {
-            line += &format!("  — нужен для: {}", e.required_by.join(", "));
+            line += &tr!("  — нужен для: {0}", e.required_by.join(", "));
         }
         if e.manual_url().is_some() {
-            line += "  — скачать можно только с сайта CurseForge";
+            line += tr!("  — скачать можно только с сайта CurseForge");
         }
         println!("{line}");
     }
     println!(
-        "\nВсего: {} · обновлений: {} · не для этой версии: {} · не найдено: {} · дубликатов: {} · не хватает: {}",
-        report.entries.iter().filter(|e| e.has_file()).count(),
-        report.count(Status::UpdateAvailable),
-        report.count(Status::WrongGame),
-        report.count(Status::NotFound),
-        report.count(Status::Duplicate),
-        report.count(Status::Required),
-    );
+        "{}", tr!("\nВсего: {0} · обновлений: {1} · не для этой версии: {2} · не найдено: {3} · дубликатов: {4} · не хватает: {5}", report.entries.iter().filter(|e| e.has_file()).count(), report.count(Status::UpdateAvailable), report.count(Status::WrongGame), report.count(Status::NotFound), report.count(Status::Duplicate), report.count(Status::Required)));
 }
 
 fn check(target: &Target, json: bool) -> Result<u8> {
@@ -155,20 +149,20 @@ fn update(target: &Target, force: bool) -> Result<u8> {
     let (mods_dir, report) = run_scan(target)?;
     let updates: Vec<_> = report.updates().collect();
     if updates.is_empty() {
-        println!("Обновлений нет.");
+        println!("{}", tr!("Обновлений нет."));
         return Ok(EXIT_OK);
     }
     if !force {
         let locked = install::locked_files(updates.iter().copied());
         if !locked.is_empty() {
-            eprintln!("Файлы заняты — закройте игру или сервер (или запустите с --force):");
+            eprintln!("{}", tr!("Файлы заняты — закройте игру или сервер (или запустите с --force):"));
             for name in locked {
                 eprintln!("  {name}");
             }
             return Ok(EXIT_LOCKED);
         }
     }
-    println!("Обновляется модов: {}", updates.len());
+    println!("{}", tr!("Обновляется модов: {0}", updates.len()));
     let mut tx = Transaction::new(&mods_dir, "update");
     let client = Client::default();
     let outcomes = install::update_all(
@@ -176,7 +170,7 @@ fn update(target: &Target, force: bool) -> Result<u8> {
         &updates,
         &mods_dir,
         &mut tx,
-        &|done, total, name| progress(&format!("Скачано {done}/{total}: {name}")),
+        &|done, total, name| progress(&tr!("Скачано {0}/{1}: {2}", done, total, name)),
         &AtomicBool::new(false),
     );
     end_progress();
@@ -191,7 +185,7 @@ fn update(target: &Target, force: bool) -> Result<u8> {
         }
     }
     if !tx.is_empty() {
-        println!("Бэкап: {} (откат: mmu rollback)", tx.dir().display());
+        println!("{}", tr!("Бэкап: {0} (откат: mmu rollback)", tx.dir().display()));
     }
     Ok(if failed > 0 { EXIT_PARTIAL } else { EXIT_OK })
 }
@@ -199,34 +193,31 @@ fn update(target: &Target, force: bool) -> Result<u8> {
 fn rollback(path: &Path) -> Result<u8> {
     let mods_dir = detect::detect(path).mods_dir;
     let Some(last) = transaction::list(&mods_dir).into_iter().next() else {
-        println!("Откатывать нечего.");
+        println!("{}", tr!("Откатывать нечего."));
         return Ok(EXIT_OK);
     };
     println!(
-        "Откат операции «{}» от {}: установлено {}, в бэкапе {}",
-        last.manifest.kind,
-        last.manifest.created.replace('T', " "),
-        last.manifest.installed.len(),
-        last.manifest.backed_up.len()
-    );
+        "{}", tr!("Откат операции «{0}» от {1}: установлено {2}, в бэкапе {3}", last.manifest.kind, last.manifest.created.replace('T', " "), last.manifest.installed.len(), last.manifest.backed_up.len()));
     let errors = transaction::rollback(&mods_dir, &last);
     for e in &errors {
         eprintln!("✘ {e}");
     }
     if errors.is_empty() {
-        println!("Готово.");
+        println!("{}", tr!("Готово."));
     }
     Ok(if errors.is_empty() { EXIT_OK } else { EXIT_PARTIAL })
 }
 
 fn main() -> ExitCode {
+    let config = mmu_core::config::Config::load();
+    mmu_core::i18n::set_language(config.settings.get("language").and_then(|v| v.as_str()).unwrap_or(mmu_core::i18n::DEFAULT_LANGUAGE));
     let cli = Cli::parse();
     let result = match &cli.command {
         Command::Detect { path } => {
             let d = detect::detect(path);
             println!("mods: {}", d.mods_dir.display());
-            println!("игра: {}", d.game_version.as_deref().unwrap_or("не определена"));
-            println!("загрузчик: {}", d.loader.map(|l| l.as_str()).unwrap_or("не определён"));
+            println!("{}", tr!("игра: {0}", d.game_version.as_deref().unwrap_or(tr!("не определена"))));
+            println!("{}", tr!("загрузчик: {0}", d.loader.map(|l| l.as_str()).unwrap_or(tr!("не определён"))));
             Ok(EXIT_OK)
         }
         Command::Check { target, json } => check(target, *json),
@@ -237,7 +228,7 @@ fn main() -> ExitCode {
         Ok(code) => ExitCode::from(code),
         Err(e) => {
             end_progress();
-            eprintln!("Ошибка: {e:#}");
+            eprintln!("{}", tr!("Ошибка: {0}", format!("{:#}", e)));
             ExitCode::from(EXIT_USAGE)
         }
     }

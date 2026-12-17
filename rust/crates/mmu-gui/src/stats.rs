@@ -1,5 +1,6 @@
 //! Страница «Статистика»: числа по текущему списку, щелчки ведут в список модов или в каталог.
 
+use mmu_core::tr;
 use mmu_core::stats::{self, Run};
 use mmu_core::view::{self, Category};
 use slint::{ModelRc, SharedString, VecModel};
@@ -27,9 +28,9 @@ fn bars(items: Vec<(String, u64, String, String)>) -> ModelRc<BarItem> {
 fn age_text(days: i64) -> String {
     let (years, months) = (days / 365, days % 365 / 30);
     match (years, months) {
-        (0, m) => format!("{m} мес. назад"),
-        (y, 0) => format!("{y} г. назад"),
-        (y, m) => format!("{y} г. {m} мес. назад"),
+        (0, m) => tr!("{0} мес. назад", m),
+        (y, 0) => tr!("{0} г. назад", y),
+        (y, m) => tr!("{0} г. {1} мес. назад", y, m),
     }
 }
 
@@ -38,11 +39,11 @@ fn run_tip(run: &Run) -> String {
         .map(|t| t.with_timezone(&chrono::Local).format("%d.%m %H:%M").to_string())
         .unwrap_or_default();
     let what = if run.crashed {
-        "вылет".to_string()
+        tr!("вылет").to_string()
     } else if let Some(load) = run.load {
-        format!("загрузка {load:.0} с")
+        tr!("загрузка {0} с", format!("{:.0}", load))
     } else {
-        "закрыта до главного меню".to_string()
+        tr!("закрыта до главного меню").to_string()
     };
     format!("{when} — {what}")
 }
@@ -56,23 +57,20 @@ impl App {
         let runs = stats::runs_from(profile.extra.get("launches"));
         let launch = stats::launch_stats(&runs);
         let launch_summary = if launch.runs == 0 {
-            "Запусков пока не было — нажмите «Играть» или запустите сборку в лаунчере.".to_string()
+            tr!("Запусков пока не было — нажмите «Играть» или запустите сборку в лаунчере.").to_string()
         } else {
-            let mut parts = vec![format!("Запусков: {}", launch.runs), format!("вылетов: {}", launch.crashes)];
+            let mut parts = vec![tr!("Запусков: {0}", launch.runs), tr!("вылетов: {0}", launch.crashes)];
             if let (Some(avg), Some(last)) = (launch.average_load, launch.last_load) {
-                parts.push(format!("загрузка в среднем {avg:.0} с (последняя {last:.0} с)"));
+                parts.push(tr!("загрузка в среднем {0} с (последняя {1} с)", format!("{:.0}", avg), format!("{:.0}", last)));
             }
             parts.join(" · ")
         };
         ui.set_stats(StatsData {
             has_data: s.count > 0,
-            subtitle: format!(
-                "Сборка «{}». Данные о категориях, стороне и датах — с Modrinth (появляются после проверки обновлений).",
-                self.config.current_profile
-            )
+            subtitle: tr!("Сборка «{0}». Данные о категориях, стороне и датах — с Modrinth (появляются после проверки обновлений).", self.config.current_profile)
             .into(),
             count: s.count.to_string().into(),
-            count_caption: format!("модов в сборке · {} библиотек", s.libraries).into(),
+            count_caption: tr!("модов в сборке · {0} библиотек", s.libraries).into(),
             size: view::format_size(s.total_size).into(),
             update: if s.update_size > 0 { view::format_size(s.update_size) } else { "0".into() }.into(),
             disabled: s.disabled.to_string().into(),

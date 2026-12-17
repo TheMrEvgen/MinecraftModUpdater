@@ -46,7 +46,7 @@ pub fn download(
 ) -> Result<()> {
     let part = PathBuf::from(format!("{}.part", dest.display()));
     let result = (|| -> Result<()> {
-        let response = agent.get(url).call().with_context(|| format!("не скачивается {url}"))?;
+        let response = agent.get(url).call().with_context(|| tr!("не скачивается {0}", url))?;
         let total = response.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
         let mut reader = response.into_reader();
         let mut out = File::create(&part)?;
@@ -54,7 +54,7 @@ pub fn download(
         let mut done = 0u64;
         loop {
             if cancelled.load(Ordering::Relaxed) {
-                bail!("отменено");
+                bail!(tr!("отменено"));
             }
             let n = reader.read(&mut buf)?;
             if n == 0 {
@@ -83,7 +83,7 @@ struct HashMismatch;
 
 impl std::fmt::Display for HashMismatch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("хеш скачанного файла не совпал")
+        f.write_str(tr!("хеш скачанного файла не совпал"))
     }
 }
 
@@ -190,7 +190,7 @@ fn prepare_one(
     if cancelled.load(Ordering::Relaxed) {
         return Err(Outcome::Cancelled);
     }
-    let file = entry.latest.as_ref().and_then(|v| v.primary_file()).ok_or(Outcome::DownloadError("нет файла".into()))?;
+    let file = entry.latest.as_ref().and_then(|v| v.primary_file()).ok_or(Outcome::DownloadError(tr!("нет файла").into()))?;
     let mut name = safe_file_name(&file.filename).map_err(|e| Outcome::DownloadError(e.to_string()))?;
     if entry.disabled {
         name.push_str(DISABLED_SUFFIX); // Обновление выключенного мода не включает его

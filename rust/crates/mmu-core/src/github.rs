@@ -39,7 +39,7 @@ pub struct RateLimited;
 
 impl std::fmt::Display for RateLimited {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("GitHub: лимит запросов исчерпан, попробуйте через час.")
+        f.write_str(tr!("GitHub: лимит запросов исчерпан, попробуйте через час."))
     }
 }
 
@@ -129,7 +129,7 @@ pub fn set_link_in(path: &Path, key: &str, repo: Option<&str>) -> Result<()> {
     }
     let temp = path.with_extension("json.tmp");
     fs::write(&temp, serde_json::to_string_pretty(&links)?)?;
-    fs::rename(&temp, path).with_context(|| format!("не сохраняется {}", path.display()))
+    fs::rename(&temp, path).with_context(|| tr!("не сохраняется {0}", path.display()))
 }
 
 pub fn set_link(key: &str, repo: Option<&str>) -> Result<()> {
@@ -166,12 +166,12 @@ impl Fetch for ureq::Agent {
         let response = match request.call() {
             Ok(r) => r,
             Err(ureq::Error::Status(_, r)) => r,
-            Err(e) => return Err(e).context("GitHub не ответил"),
+            Err(e) => return Err(e).context(tr!("GitHub не ответил")),
         };
         let status = response.status();
         let etag = response.header("ETag").unwrap_or("").to_string();
         let rate_limited = response.header("X-RateLimit-Remaining") == Some("0");
-        let body = if status == 200 { Some(response.into_json::<Value>().context("ответ GitHub")?) } else { None };
+        let body = if status == 200 { Some(response.into_json::<Value>().context(tr!("ответ GitHub"))?) } else { None };
         Ok(Reply { status, etag, rate_limited, body })
     }
 }
@@ -236,7 +236,7 @@ impl Cache {
         let data = match reply.status {
             404 => Value::Null,
             200 => reply.body.unwrap_or(Value::Null),
-            code => bail!("GitHub ответил {code} на {url}"),
+            code => bail!(tr!("GitHub ответил {0} на {1}", code, url)),
         };
         self.items.insert(url.to_string(), json!({"time": now(), "etag": reply.etag, "data": data.clone()}));
         Ok(data)
@@ -514,7 +514,7 @@ pub fn apply_to_scan(
     if candidates.is_empty() {
         return warnings;
     }
-    progress(&format!("Ищем {} модов на GitHub…", candidates.len()));
+    progress(&tr!("Ищем {0} модов на GitHub…", candidates.len()));
     for (i, repo, manual) in candidates {
         let items = match releases(fetch, cache, &repo) {
             Ok(items) => items,
@@ -523,7 +523,7 @@ pub fn apply_to_scan(
                 break;
             }
             Err(e) => {
-                warnings.push(format!("GitHub: выпуски {repo} не получены: {e:#}"));
+                warnings.push(tr!("GitHub: выпуски {0} не получены: {1}", repo, format!("{:#}", e)));
                 continue;
             }
         };

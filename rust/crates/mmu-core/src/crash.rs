@@ -99,10 +99,10 @@ fn old_loader(text: &str) -> Option<Diagnosis> {
         }
     }
     let (need, loader, have) = found.into_iter().max_by_key(|(need, _, _)| version_key(need))?;
-    let who = if mods.is_empty() { String::new() } else { format!(" (нужен для: {})", mods.join(", ").chars().take(200).collect::<String>()) };
+    let who = if mods.is_empty() { String::new() } else { tr!(" (нужен для: {0})", mods.join(", ").chars().take(200).collect::<String>()) };
     Some(Diagnosis {
         kind: "loader".into(),
-        text: format!("Модам нужен {} {need} или новее, а установлен {have}{who}.", loader_title(&loader)),
+        text: tr!("Модам нужен {0} {1} или новее, а установлен {2}{3}.", loader_title(&loader), need, have, who),
         java: 0,
         version: need,
     })
@@ -119,14 +119,14 @@ pub fn diagnose(text: &str) -> Vec<Diagnosis> {
     if let Some(c) = too_old.captures(text) {
         let need = c[1].parse::<i64>().unwrap_or(0) - CLASS_VERSION_BASE;
         let have = c[2].parse::<i64>().unwrap_or(0) - CLASS_VERSION_BASE;
-        out.push(java(format!("Игре или моду нужна Java {need}, а запущена Java {have}."), need));
+        out.push(java(tr!("Игре или моду нужна Java {0}, а запущена Java {1}.", need, have), need));
     } else if text.contains("UnsupportedClassVersionError") {
-        out.push(java("Игре или моду нужна более новая Java, чем та, на которой её запустили.".into(), 0));
+        out.push(java(tr!("Игре или моду нужна более новая Java, чем та, на которой её запустили.").into(), 0));
     }
     if out.is_empty() {
         if let Some(c) = Regex::new(r"Unsupported class file major version (\d+)").unwrap().captures(text) {
             let have = c[1].parse::<i64>().unwrap_or(0) - CLASS_VERSION_BASE;
-            out.push(java(format!("Загрузчик сборки не работает на Java {have} — нужна более старая Java."), 0));
+            out.push(java(tr!("Загрузчик сборки не работает на Java {0} — нужна более старая Java.", have), 0));
         }
     }
     if let Some(loader) = old_loader(text) {
@@ -135,7 +135,7 @@ pub fn diagnose(text: &str) -> Vec<Diagnosis> {
     if MEMORY_MARKERS.iter().any(|m| text.contains(m)) {
         out.push(Diagnosis {
             kind: "memory".into(),
-            text: "Игре не хватило памяти — выделите ей больше в лаунчере.".into(),
+            text: tr!("Игре не хватило памяти — выделите ей больше в лаунчере.").into(),
             java: 0,
             version: String::new(),
         });
@@ -239,18 +239,18 @@ pub fn analyze(text: &str, entries: &[ModEntry], path: &Path) -> CrashReport {
         for token in &tokens {
             if suspected.iter().any(|l| mentions(l, token)) {
                 score += 20;
-                reason("назван в «Suspected Mods»");
+                reason(tr!("назван в «Suspected Mods»"));
             }
             for line in lowered.iter().filter(|l| mentions(l, token)) {
                 if line.contains("mixin") || line.contains("from mod") {
                     score += 6;
-                    reason("ошибка Mixin этого мода");
+                    reason(tr!("ошибка Mixin этого мода"));
                 } else if line.contains("exception") || line.contains("caused by") || line.contains("error") {
                     score += 4;
-                    reason("упоминается в ошибке");
+                    reason(tr!("упоминается в ошибке"));
                 } else if line.trim_start().starts_with("at ") {
                     score += 1;
-                    reason("код мода в стеке вызовов");
+                    reason(tr!("код мода в стеке вызовов"));
                 } else {
                     score += 1;
                 }

@@ -1,6 +1,7 @@
 //! Состояние окна и все действия. Живёт в потоке окна (thread_local), рабочие потоки
 //! возвращают результаты через `slint::invoke_from_event_loop` → [`with_app`].
 
+use mmu_core::tr;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -97,13 +98,14 @@ pub struct App {
     pub(crate) tools: crate::tools::ToolsState,
     pub(crate) app_update: crate::updates::UpdateState,
     pub(crate) game: crate::gameplay::GameState,
+    pub(crate) background: crate::background::BackgroundState,
 }
 
 /// Что сделать по кнопке уведомления.
 pub(crate) type ToastAction = Box<dyn FnOnce(&mut App)>;
 
 pub(crate) fn ui_of(app: &App) -> AppWindow {
-    app.ui.upgrade().expect("окно")
+    app.ui.upgrade().expect(tr!("окно"))
 }
 
 impl App {
@@ -119,7 +121,7 @@ impl App {
 
     pub(crate) fn save_config(&mut self) {
         if let Err(e) = self.config.save() {
-            self.log(&format!("Не удалось сохранить настройки: {e:#}"));
+            self.log(&tr!("Не удалось сохранить настройки: {0}", format!("{:#}", e)));
         }
     }
 
@@ -266,13 +268,13 @@ impl App {
         let ui = ui_of(self);
         let profile = self.config.profile();
         let (title, text) = if profile.mods_path.is_empty() {
-            ("Сборка не настроена", "Укажите папку игры: кнопка с карандашом рядом с названием.".to_string())
+            (tr!("Сборка не настроена"), tr!("Укажите папку игры: кнопка с карандашом рядом с названием.").to_string())
         } else if !profile.game_dir().is_dir() {
-            ("Папка не найдена", format!("{} — возможно, сборку удалили или перенесли.", profile.mods_path))
+            (tr!("Папка не найдена"), tr!("{0} — возможно, сборку удалили или перенесли.", profile.mods_path))
         } else if self.content.per_world() && self.content_dir().is_none() {
-            ("Нет миров", "Датапаки лежат в папке мира. Создайте мир в игре, и он появится здесь.".to_string())
+            (tr!("Нет миров"), tr!("Датапаки лежат в папке мира. Создайте мир в игре, и он появится здесь.").to_string())
         } else {
-            ("Здесь пока пусто", format!("В папке {} нет файлов. Найти и поставить можно в «Каталоге».", self.content.folder()))
+            (tr!("Здесь пока пусто"), tr!("В папке {0} нет файлов. Найти и поставить можно в «Каталоге».", self.content.folder()))
         };
         ui.set_empty_title(title.into());
         ui.set_empty_text(text.into());
@@ -331,7 +333,7 @@ impl App {
                     row.last = last;
                     let what = view::dep_kind_title(&kind);
                     if !what.is_empty() {
-                        row.subtitle = format!("{} зависимость · {}", capitalize(what), row.subtitle).trim_end_matches(" · ").into();
+                        row.subtitle = tr!("{0} зависимость · {1}", capitalize(what), row.subtitle).trim_end_matches(" · ").into();
                     }
                 }
                 None if mode == view::ViewMode::Tree && parents.contains(&i) => {
@@ -358,11 +360,11 @@ impl App {
 
         let total: u64 = self.entries.iter().map(|e| e.size).sum();
         let files = self.entries.iter().filter(|e| e.has_file()).count();
-        ui.set_files_info(format!("{files} файлов · {}", view::format_size(total)).into());
+        ui.set_files_info(tr!("{0} файлов · {1}", files, view::format_size(total)).into());
 
         let tags = view::collect_tags(&self.entries, &personal);
         self.tag_keys = tags.iter().map(|(k, _, _)| k.clone()).collect();
-        let mut titles: Vec<SharedString> = vec!["Все метки".into()];
+        let mut titles: Vec<SharedString> = vec![tr!("Все метки").into()];
         titles.extend(tags.iter().map(|(_, t, n)| SharedString::from(format!("{t} ({n})"))));
         ui.set_tags(ModelRc::new(VecModel::from(titles)));
         let tag_index = self.tag.as_ref().and_then(|t| self.tag_keys.iter().position(|k| k == t)).map(|i| i + 1).unwrap_or(0);
@@ -371,15 +373,11 @@ impl App {
         let problems = self.entries.iter().filter(|e| view::is_problem(e)).count();
         let missing = self.entries.iter().filter(|e| e.status == mmu_core::Status::Required).count();
         let banner = if missing > 0 && !self.banner_closed && self.content == Content::Mods {
-            format!(
-                "Проблемы в сборке: {problems}. Не хватает обязательных зависимостей: {missing} — без них игра не запустится. \
-                 Поставьте их кнопкой ↓ в строке «Не установлен» (раздел «К установке»)."
-            )
+            tr!("Проблемы в сборке: {0}. Не хватает обязательных зависимостей: {1} — без них игра не запустится. \
+                 Поставьте их кнопкой ↓ в строке «Не установлен» (раздел «К установке»).", problems, missing)
         } else if problems > 0 && !self.banner_closed && self.content == Content::Mods {
-            format!(
-                "Проблемы в сборке: {problems}. Моды «Не для этой версии» сделаны для другой игры или загрузчика — \
-                 игра может не запуститься. Программа предложит обновление, когда подходящая версия выйдет."
-            )
+            tr!("Проблемы в сборке: {0}. Моды «Не для этой версии» сделаны для другой игры или загрузчика — \
+                 игра может не запуститься. Программа предложит обновление, когда подходящая версия выйдет.", problems)
         } else {
             String::new()
         };
@@ -636,7 +634,7 @@ impl App {
         }
         let Some(dir) = self.content_dir() else { return };
         if !dir.exists() && self.content == Content::Mods {
-            self.toast(&format!("Папка не найдена: {}", dir.display()), 3);
+            self.toast(&tr!("Папка не найдена: {0}", dir.display()), 3);
             return;
         }
         let profile = self.config.profile().clone();
@@ -650,8 +648,8 @@ impl App {
         let generation = self.generation;
         let key = self.result_key();
         self.cancel = Arc::new(AtomicBool::new(false));
-        self.set_busy(true, "Проверка…");
-        self.log(&format!("Проверка «{}» ({}): {}", key.0, self.content.title(), dir.display()));
+        self.set_busy(true, tr!("Проверка…"));
+        self.log(&tr!("Проверка «{0}» ({1}): {2}", key.0, self.content.title(), dir.display()));
         std::thread::spawn(move || {
             let progress = |text: &str| {
                 let text = text.to_string();
@@ -677,14 +675,14 @@ impl App {
                     self.toast(w, 2);
                 }
                 let updates = report.updates().count();
-                self.log(&format!("Проверено: {} файлов, обновлений {updates}", report.entries.len()));
+                self.log(&tr!("Проверено: {0} файлов, обновлений {1}", report.entries.len(), updates));
                 self.entries = report.entries;
                 self.checked_at.insert(key.clone());
                 self.results.insert(key, self.entries.clone());
                 self.checked.retain(|f| self.entries.iter().any(|e| &e.row_key() == f));
                 self.refresh_rows();
             }
-            Err(e) => self.toast(&format!("Проверка не удалась: {e:#}"), 3),
+            Err(e) => self.toast(&tr!("Проверка не удалась: {0}", format!("{:#}", e)), 3),
         }
     }
 
@@ -692,7 +690,7 @@ impl App {
         self.cancel.store(true, Ordering::Relaxed);
         self.generation += 1;
         self.set_busy(false, "");
-        self.toast("Отменено", 0);
+        self.toast(tr!("Отменено"), 0);
     }
 
     /// Обновляет перечисленные файлы (по имени). Пустой список — все доступные обновления.
@@ -711,12 +709,12 @@ impl App {
             .cloned()
             .collect();
         if picked.is_empty() {
-            self.toast("Обновлять нечего", 0);
+            self.toast(tr!("Обновлять нечего"), 0);
             return;
         }
         let locked = install::locked_files(&picked);
         if !locked.is_empty() {
-            self.toast(&format!("Файлы заняты — закройте игру: {}", locked.join(", ")), 3);
+            self.toast(&tr!("Файлы заняты — закройте игру: {0}", locked.join(", ")), 3);
             return;
         }
         let Some(dir) = self.content_dir() else { return };
@@ -727,8 +725,8 @@ impl App {
         let cancel = self.cancel.clone();
         self.generation += 1;
         let generation = self.generation;
-        self.set_busy(true, &format!("Обновление: 0 из {}", picked.len()));
-        self.log(&format!("Обновление {} файлов в {}", picked.len(), dir.display()));
+        self.set_busy(true, &tr!("Обновление: 0 из {0}", picked.len()));
+        self.log(&tr!("Обновление {0} файлов в {1}", picked.len(), dir.display()));
         std::thread::spawn(move || {
             let client = Client::default();
             let refs: Vec<&ModEntry> = picked.iter().collect();
@@ -739,7 +737,7 @@ impl App {
                 &dir,
                 &mut tx,
                 &move |done, total, name| {
-                    let text = format!("Обновление: {done} из {total} — {name}");
+                    let text = tr!("Обновление: {0} из {1} — {2}", done, total, name);
                     let progress = done as f32 / total.max(1) as f32;
                     post(move |app| {
                         if app.generation == generation {
@@ -768,9 +766,9 @@ impl App {
         }
         let failed: Vec<&str> = report.iter().filter(|(_, o)| !o.is_ok()).map(|(n, _)| n.as_str()).collect();
         if failed.is_empty() {
-            self.toast(&format!("Обновлено: {ok}"), 1);
+            self.toast(&tr!("Обновлено: {0}", ok), 1);
         } else {
-            self.toast(&format!("Обновлено: {ok}, не удалось: {}", failed.join(", ")), 3);
+            self.toast(&tr!("Обновлено: {0}, не удалось: {1}", ok, failed.join(", ")), 3);
         }
         self.checked.clear();
         self.forget_results();
@@ -792,7 +790,7 @@ impl App {
             "manual" => {
                 if let Some(url) = e.manual_url() {
                     ops::open(url);
-                    self.toast("Скачайте файл на странице и положите его в папку модов — программа увидит его при следующей проверке", 0);
+                    self.toast(tr!("Скачайте файл на странице и положите его в папку модов — программа увидит его при следующей проверке"), 0);
                 }
             }
             "folder" | "pin" | "disable" | "delete" if !e.has_file() => {}
@@ -811,7 +809,7 @@ impl App {
                 let pinned = &mut self.config.profile_mut().pinned;
                 if pinned.shift_remove(&key).is_none() {
                     pinned.insert(key, e.current_version().to_string());
-                    self.toast(&format!("«{}» закреплён на версии {}", e.name, e.current_version()), 1);
+                    self.toast(&tr!("«{0}» закреплён на версии {1}", e.name, e.current_version()), 1);
                 }
                 self.save_config();
                 self.refresh_rows();
@@ -829,8 +827,8 @@ impl App {
         let errors = self.rename_disabled(picked, disable);
         self.store_results();
         if errors.is_empty() {
-            let what = if picked.len() == 1 { format!("«{}»", picked[0].name) } else { format!("Модов: {}", picked.len()) };
-            self.toast(&format!("{what} {}", if disable { "выключен(ы)" } else { "включен(ы)" }), 1);
+            let what = if picked.len() == 1 { format!("«{}»", picked[0].name) } else { tr!("Модов: {0}", picked.len()) };
+            self.toast(&format!("{what} {}", if disable { tr!("выключен(ы)") } else { tr!("включен(ы)") }), 1);
         } else {
             self.toast(&errors.join("\n"), 3);
         }
@@ -866,9 +864,9 @@ impl App {
         if picked.is_empty() {
             return;
         }
-        let title = if picked.len() == 1 { format!("Удалить «{}»?", picked[0].name) } else { format!("Удалить модов: {}?", picked.len()) };
-        let text = "Файлы переносятся в бэкап — удаление можно откатить в «Истории».";
-        self.confirm(&title, text, "Удалить", true, move |app| {
+        let title = if picked.len() == 1 { tr!("Удалить «{0}»?", picked[0].name) } else { tr!("Удалить модов: {0}?", picked.len()) };
+        let text = tr!("Файлы переносятся в бэкап — удаление можно откатить в «Истории».");
+        self.confirm(&title, text, tr!("Удалить"), true, move |app| {
             let Some(dir) = app.content_dir() else { return };
             let paths: Vec<PathBuf> = picked.iter().map(|e| e.path.clone()).collect();
             let (removed, errors) = ops::remove(&dir, &paths);
@@ -882,9 +880,9 @@ impl App {
             app.store_results();
             ui_of(app).set_can_rollback(true);
             if errors.is_empty() {
-                app.toast(&format!("Удалено: {}", removed.len()), 1);
+                app.toast(&tr!("Удалено: {0}", removed.len()), 1);
             } else {
-                app.toast(&format!("Удалено: {}. Ошибки: {}", removed.len(), errors.join("; ")), 3);
+                app.toast(&tr!("Удалено: {0}. Ошибки: {1}", removed.len(), errors.join("; ")), 3);
             }
             app.refresh_rows();
         });
@@ -934,26 +932,20 @@ impl App {
     pub fn rollback_last(&mut self) {
         let Some(dir) = self.content_dir() else { return };
         let Some(last) = transaction::list(&dir).into_iter().next() else {
-            self.toast("Откатывать нечего", 0);
+            self.toast(tr!("Откатывать нечего"), 0);
             return;
         };
         self.confirm_rollback(dir, last);
     }
 
     pub(crate) fn confirm_rollback(&mut self, dir: PathBuf, stored: transaction::Stored) {
-        let text = format!(
-            "{} от {}. Поставленные файлы ({}) удалятся, старые ({}) вернутся на место.",
-            kind_title(&stored.manifest.kind),
-            stored.manifest.created.replace('T', " "),
-            stored.manifest.installed.len(),
-            stored.manifest.backed_up.len()
-        );
-        self.confirm("Откатить изменение?", &text, "Откатить", false, move |app| {
+        let text = tr!("{0} от {1}. Поставленные файлы ({2}) удалятся, старые ({3}) вернутся на место.", kind_title(&stored.manifest.kind), stored.manifest.created.replace('T', " "), stored.manifest.installed.len(), stored.manifest.backed_up.len());
+        self.confirm(tr!("Откатить изменение?"), &text, tr!("Откатить"), false, move |app| {
             let errors = transaction::rollback(&dir, &stored);
             if errors.is_empty() {
-                app.toast("Откат выполнен", 1);
+                app.toast(tr!("Откат выполнен"), 1);
             } else {
-                app.toast(&format!("Откат с ошибками: {}", errors.join("; ")), 3);
+                app.toast(&tr!("Откат с ошибками: {0}", errors.join("; ")), 3);
             }
             app.forget_results();
             app.refresh_history();
@@ -1100,7 +1092,7 @@ impl App {
 
     pub fn profile_browse(&mut self) {
         let mut form = ui_of(self).get_profile_form();
-        let Some(folder) = rfd::FileDialog::new().set_title("Папка игры или экземпляра").pick_folder() else { return };
+        let Some(folder) = rfd::FileDialog::new().set_title(tr!("Папка игры или экземпляра")).pick_folder() else { return };
         self.fill_detected(&mut form, &folder);
         self.show_form(form);
     }
@@ -1109,7 +1101,7 @@ impl App {
         let mut form = ui_of(self).get_profile_form();
         let path = PathBuf::from(form.path.as_str());
         if !path.is_dir() {
-            ui_of(self).set_profile_error("Папка не найдена".into());
+            ui_of(self).set_profile_error(tr!("Папка не найдена").into());
             return;
         }
         self.fill_detected(&mut form, &path);
@@ -1121,16 +1113,16 @@ impl App {
         let ui = ui_of(self);
         let name = form.name.trim().to_string();
         if name.is_empty() {
-            ui.set_profile_error("Введите название".into());
+            ui.set_profile_error(tr!("Введите название").into());
             return;
         }
         if form.game_version.trim().is_empty() {
-            ui.set_profile_error("Укажите версию игры".into());
+            ui.set_profile_error(tr!("Укажите версию игры").into());
             return;
         }
         let taken = self.config.profiles.contains_key(&name) && self.editing.as_deref() != Some(name.as_str());
         if taken {
-            ui.set_profile_error("Сборка с таким названием уже есть".into());
+            ui.set_profile_error(tr!("Сборка с таким названием уже есть").into());
             return;
         }
         let mut profile = self.editing.as_ref().and_then(|n| self.config.profiles.get(n).cloned()).unwrap_or_default();
@@ -1177,8 +1169,8 @@ impl App {
 
     pub fn profile_remove(&mut self, name: Option<String>) {
         let Some(name) = name.or_else(|| self.editing.clone()) else { return };
-        let text = "Файлы сборки на диске не трогаются — она просто пропадёт из списка.";
-        self.confirm(&format!("Убрать «{name}» из списка?"), text, "Убрать", true, move |app| {
+        let text = tr!("Файлы сборки на диске не трогаются — она просто пропадёт из списка.");
+        self.confirm(&tr!("Убрать «{0}» из списка?", name), text, tr!("Убрать"), true, move |app| {
             app.config.profiles.shift_remove(&name);
             app.config.normalize();
             app.save_config();
@@ -1243,6 +1235,7 @@ impl App {
             _ => system_dark(),
         };
         ui_of(self).set_dark(dark);
+        self.apply_accent();
     }
 
     pub fn set_theme(&mut self, index: usize) {
@@ -1257,6 +1250,9 @@ impl App {
         if key == "group_by_status" || key == "expand_dependencies" {
             self.tree_toggled.clear();
             self.refresh_rows();
+        }
+        if key == "close_to_tray" {
+            self.refresh_tray();
         }
     }
 
@@ -1280,6 +1276,7 @@ impl App {
         ui.set_parallel_index(PARALLEL.iter().position(|p| *p == parallel).unwrap_or(2) as i32);
         ui.set_data_dir(config::data_dir().display().to_string().into());
         self.refresh_app_update();
+        self.load_background_settings();
     }
 
     pub fn page_chosen(&mut self, page: i32) {
@@ -1297,8 +1294,8 @@ impl App {
     pub fn copy_log(&mut self) {
         let text: Vec<String> = (0..self.log.row_count()).map(|i| self.log.row_data(i).unwrap().to_string()).collect();
         match arboard::Clipboard::new().and_then(|mut c| c.set_text(text.join("\n"))) {
-            Ok(()) => self.toast("Журнал скопирован", 1),
-            Err(e) => self.toast(&format!("Не удалось скопировать: {e}"), 3),
+            Ok(()) => self.toast(tr!("Журнал скопирован"), 1),
+            Err(e) => self.toast(&tr!("Не удалось скопировать: {0}", e), 3),
         }
     }
 
@@ -1330,24 +1327,24 @@ pub fn loader_title(loader: Loader) -> &'static str {
 
 fn kind_title(kind: &str) -> &'static str {
     match kind {
-        "update" => "Обновление",
-        "remove" => "Удаление",
-        "install" => "Установка",
-        "restore" | "snapshot" => "Восстановление снимка",
-        "import" => "Импорт",
-        "add" => "Добавление файлов",
-        _ => "Изменение",
+        "update" => tr!("Обновление"),
+        "remove" => tr!("Удаление"),
+        "install" => tr!("Установка"),
+        "restore" | "snapshot" => tr!("Восстановление снимка"),
+        "import" => tr!("Импорт"),
+        "add" => tr!("Добавление файлов"),
+        _ => tr!("Изменение"),
     }
 }
 
 fn describe(m: &transaction::Manifest) -> String {
     let mut parts = Vec::new();
     if !m.installed.is_empty() {
-        parts.push(format!("поставлено {}: {}", m.installed.len(), short_list(&m.installed)));
+        parts.push(tr!("поставлено {0}: {1}", m.installed.len(), short_list(&m.installed)));
     }
     if !m.backed_up.is_empty() {
         let names: Vec<String> = m.backed_up.iter().map(|b| b.name.clone()).collect();
-        parts.push(format!("в бэкапе {}: {}", names.len(), short_list(&names)));
+        parts.push(tr!("в бэкапе {0}: {1}", names.len(), short_list(&names)));
     }
     parts.join(" · ")
 }
@@ -1355,7 +1352,7 @@ fn describe(m: &transaction::Manifest) -> String {
 fn short_list(names: &[String]) -> String {
     let shown: Vec<&str> = names.iter().take(3).map(String::as_str).collect();
     let more = names.len().saturating_sub(3);
-    if more > 0 { format!("{} и ещё {more}", shown.join(", ")) } else { shown.join(", ") }
+    if more > 0 { tr!("{0} и ещё {1}", shown.join(", "), more) } else { shown.join(", ") }
 }
 
 /// Тёмная ли тема Windows (AppsUseLightTheme = 0).
@@ -1430,6 +1427,7 @@ pub fn init(ui: &AppWindow) {
         tools: Default::default(),
         app_update: Default::default(),
         game: Default::default(),
+        background: Default::default(),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1545,9 +1543,10 @@ pub fn init(ui: &AppWindow) {
     crate::modpacks::connect(ui);
     crate::modpack_tools::connect(ui);
     crate::manual::connect(ui);
+    crate::background::connect(ui);
     with_app(|a| {
         a.apply_theme();
-        a.log(&format!("Minecraft Mod Updater {} (alpha) запущен", mmu_core::VERSION));
+        a.log(&tr!("Minecraft Mod Updater {0} (alpha) запущен", mmu_core::VERSION));
         a.open_profile();
         a.app_update_startup();
         a.game_watch_start();

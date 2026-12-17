@@ -163,23 +163,23 @@ component Section inherits Card {
 component HeaviestSection inherits Section {
     in property <[BarItem]> items;
     callback open-mod(string);
-    title: "Самые тяжёлые моды";
-    hint: "Размер файла. Щелчок открывает мод в списке.";
+    title: @tr("Самые тяжёлые моды");
+    hint: @tr("Размер файла. Щелчок открывает мод в списке.");
     BarChart { items: root.items; clicked(k) => { root.open-mod(k); } }
 }
 
 component AbandonedSection inherits Section {
     in property <[AbandonedItem]> items;
     callback replace(string);
-    title: "Давно не обновлялись";
-    hint: "Автор не выпускал версий больше года — такие моды стоит заменить живыми аналогами.";
-    if root.items.length == 0: Text { text: "Таких модов нет — все обновлялись в последний год."; color: Theme.text-muted; wrap: word-wrap; }
+    title: @tr("Давно не обновлялись");
+    hint: @tr("Автор не выпускал версий больше года — такие моды стоит заменить живыми аналогами.");
+    if root.items.length == 0: Text { text: @tr("Таких модов нет — все обновлялись в последний год."); color: Theme.text-muted; wrap: word-wrap; }
     for a in root.items: HorizontalLayout {
         spacing: 8px;
         height: 36px;
         Text { text: a.name; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
         Text { text: a.age; color: Theme.text-faint; vertical-alignment: center; }
-        Btn { kind: 2; has-icon: true; icon: @image-url("icons/compass.svg"); text: "Замена"; clicked => { root.replace(a.key); } }
+        Btn { kind: 2; has-icon: true; icon: @image-url("icons/compass.svg"); text: @tr("Замена"); clicked => { root.replace(a.key); } }
     }
 }
 
@@ -205,7 +205,7 @@ export component StatsPage inherits Rectangle {
             alignment: start;
             VerticalLayout {
                 spacing: 4px;
-                Text { text: "Статистика"; color: Theme.text; font-size: 26px; font-weight: 700; }
+                Text { text: @tr("Статистика"); color: Theme.text; font-size: 26px; font-weight: 700; }
                 Text { text: root.data.subtitle; color: Theme.text-muted; wrap: word-wrap; }
             }
 
@@ -215,31 +215,31 @@ export component StatsPage inherits Rectangle {
                     alignment: center;
                     spacing: 8px;
                     Icon { source: @image-url("icons/bar_chart.svg"); width: 36px; height: 36px; tint: Theme.text-faint; x: (parent.width - self.width) / 2; }
-                    Text { text: "Пока нечего считать"; color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
-                    Text { text: "Откройте сборку с модами — здесь появится её статистика."; color: Theme.text-muted; horizontal-alignment: center; wrap: word-wrap; }
+                    Text { text: @tr("Пока нечего считать"); color: Theme.text; font-size: 17px; font-weight: 600; horizontal-alignment: center; }
+                    Text { text: @tr("Откройте сборку с модами — здесь появится её статистика."); color: Theme.text-muted; horizontal-alignment: center; wrap: word-wrap; }
                 }
             }
 
             if root.data.has-data && root.wide: HorizontalLayout {
                 spacing: 10px;
                 Tile { value: root.data.count; caption: root.data.count-caption; }
-                Tile { value: root.data.size; caption: "занимают на диске"; }
-                Tile { value: root.data.update; caption: "скачается при обновлении"; }
-                Tile { value: root.data.disabled; caption: "выключены"; }
-                Tile { value: root.data.abandoned; caption: "давно не обновлялись"; }
+                Tile { value: root.data.size; caption: @tr("занимают на диске"); }
+                Tile { value: root.data.update; caption: @tr("скачается при обновлении"); }
+                Tile { value: root.data.disabled; caption: @tr("выключены"); }
+                Tile { value: root.data.abandoned; caption: @tr("давно не обновлялись"); }
             }
             if root.data.has-data && !root.wide: VerticalLayout {
                 spacing: 10px;
                 HorizontalLayout {
                     spacing: 10px;
                     Tile { value: root.data.count; caption: root.data.count-caption; }
-                    Tile { value: root.data.size; caption: "занимают на диске"; }
-                    Tile { value: root.data.update; caption: "скачается при обновлении"; }
+                    Tile { value: root.data.size; caption: @tr("занимают на диске"); }
+                    Tile { value: root.data.update; caption: @tr("скачается при обновлении"); }
                 }
                 HorizontalLayout {
                     spacing: 10px;
-                    Tile { value: root.data.disabled; caption: "выключены"; }
-                    Tile { value: root.data.abandoned; caption: "давно не обновлялись"; }
+                    Tile { value: root.data.disabled; caption: @tr("выключены"); }
+                    Tile { value: root.data.abandoned; caption: @tr("давно не обновлялись"); }
                     Rectangle { horizontal-stretch: 1; }
                 }
             }
@@ -249,8 +249,8 @@ export component StatsPage inherits Rectangle {
                 HorizontalLayout {
                     spacing: 14px;
                     Section {
-                        title: "Размер по категориям";
-                        hint: "Щёлкните по строке, чтобы увидеть эти моды в списке.";
+                        title: @tr("Размер по категориям");
+                        hint: @tr("Щёлкните по строке, чтобы увидеть эти моды в списке.");
                         BarChart { items: root.categories; clicked(k) => { root.filter(k); } }
                     }
                     if root.wide: HeaviestSection { items: root.heaviest; open-mod(k) => { root.open-mod(k); } }
@@ -259,16 +259,16 @@ export component StatsPage inherits Rectangle {
                 HorizontalLayout {
                     spacing: 14px;
                     Section {
-                        title: "Где нужен мод";
-                        hint: "Сторона по данным Modrinth: клиент, сервер или оба.";
+                        title: @tr("Где нужен мод");
+                        hint: @tr("Сторона по данным Modrinth: клиент, сервер или оба.");
                         BarChart { items: root.sides; clicked(k) => { root.filter(k); } }
                     }
                     if root.wide: AbandonedSection { items: root.abandoned; replace(k) => { root.replace(k); } }
                 }
                 if !root.wide: AbandonedSection { items: root.abandoned; replace(k) => { root.replace(k); } }
                 Section {
-                    title: "Запуски игры";
-                    hint: "Время загрузки до главного меню по логу игры, красным — вылеты. Учитываются запуски, пока эта сборка открыта в программе.";
+                    title: @tr("Запуски игры");
+                    hint: @tr("Время загрузки до главного меню по логу игры, красным — вылеты. Учитываются запуски, пока эта сборка открыта в программе.");
                     Text { text: root.data.launch-summary; color: Theme.text; wrap: word-wrap; }
                     if root.launches.length > 0: LaunchChart { runs: root.launches; }
                 }

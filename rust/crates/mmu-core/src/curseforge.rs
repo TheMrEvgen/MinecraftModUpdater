@@ -90,7 +90,7 @@ pub fn fingerprint(data: &[u8]) -> u32 {
 }
 
 pub fn file_fingerprint(path: &Path) -> Result<u32> {
-    Ok(fingerprint(&std::fs::read(path).with_context(|| format!("не читается {}", path.display()))?))
+    Ok(fingerprint(&std::fs::read(path).with_context(|| tr!("не читается {0}", path.display()))?))
 }
 
 pub fn project_id(mod_id: u64) -> String {
@@ -421,8 +421,8 @@ impl Client {
         for (k, v) in query {
             request = request.query(k, v);
         }
-        let response = request.call().with_context(|| format!("CurseForge: запрос {path}"))?;
-        response.into_json().with_context(|| format!("CurseForge: ответ {path}"))
+        let response = request.call().with_context(|| tr!("CurseForge: запрос {0}", path))?;
+        response.into_json().with_context(|| tr!("CurseForge: ответ {0}", path))
     }
 
     fn post(&self, path: &str, body: Value) -> Result<Value> {
@@ -432,8 +432,8 @@ impl Client {
             .set("x-api-key", &self.key)
             .set("Accept", "application/json")
             .send_json(body)
-            .with_context(|| format!("CurseForge: запрос {path}"))?;
-        response.into_json().with_context(|| format!("CurseForge: ответ {path}"))
+            .with_context(|| tr!("CurseForge: запрос {0}", path))?;
+        response.into_json().with_context(|| tr!("CurseForge: ответ {0}", path))
     }
 
     /// Отпечаток → (установленный файл, id мода). Только точные совпадения.
@@ -527,7 +527,7 @@ impl Client {
 
     /// Версии мода для игры и загрузчика в формате Modrinth (новые первыми).
     pub fn project_versions(&self, project: &str, game_version: &str, loader: &str) -> Result<Vec<Version>> {
-        let id = mod_id(project).context("это не мод CurseForge")?;
+        let id = mod_id(project).context(tr!("это не мод CurseForge"))?;
         let m = self.mods(&[id])?.remove(&id);
         let files = self.files_for(id, game_version, loader)?;
         Ok(files.iter().filter(|f| fits(f, game_version, loader)).map(|f| to_version(f, m.as_ref())).collect())
@@ -535,7 +535,7 @@ impl Client {
 
     /// Полные сведения в формате, который понимает панель проекта каталога (как Modrinth GET /project).
     pub fn project(&self, project: &str) -> Result<Value> {
-        let id = mod_id(project).context("это не мод CurseForge")?;
+        let id = mod_id(project).context(tr!("это не мод CurseForge"))?;
         let m = self.get_mod(id)?;
         let body = self
             .get(&format!("/mods/{id}/description"), &[])

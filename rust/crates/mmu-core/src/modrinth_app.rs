@@ -75,7 +75,7 @@ fn columns(conn: &Connection) -> Result<Vec<Column>> {
         .flatten()
         .collect();
     if rows.is_empty() {
-        bail!("В базе Modrinth App нет таблицы профилей — версия приложения не поддерживается.");
+        bail!(tr!("В базе Modrinth App нет таблицы профилей — версия приложения не поддерживается."));
     }
     Ok(rows)
 }
@@ -118,7 +118,7 @@ fn values(
                 let names: Vec<String> = statement.column_names().map(|s| s.to_string()).collect();
                 let row = statement
                     .query_row([], |row| (0..names.len()).map(|i| row.get::<_, Sql>(i)).collect::<rusqlite::Result<Vec<Sql>>>())
-                    .map_err(|_| anyhow::anyhow!("Незнакомая версия Modrinth App: создайте в ней любую сборку и повторите."))?;
+                    .map_err(|_| anyhow::anyhow!(tr!("Незнакомая версия Modrinth App: создайте в ней любую сборку и повторите.")))?;
                 template = Some(names.into_iter().zip(row).collect());
             }
             let value = template.as_ref().and_then(|t| t.iter().find(|(n, _)| *n == column.name)).map(|(_, v)| v.clone());
@@ -129,7 +129,7 @@ fn values(
 }
 
 fn open(root: &Path) -> Result<Connection> {
-    let conn = Connection::open(root.join(DB_NAME)).context("база Modrinth App не открылась")?;
+    let conn = Connection::open(root.join(DB_NAME)).context(tr!("база Modrinth App не открылась"))?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     Ok(conn)
 }
@@ -137,7 +137,7 @@ fn open(root: &Path) -> Result<Connection> {
 /// Можно ли сейчас добавить профиль. Ошибка — почему нет.
 pub fn check(root: &Path) -> Result<()> {
     if running() {
-        bail!("Закройте Modrinth App — пока оно открыто, сборку в нём не изменить.");
+        bail!(tr!("Закройте Modrinth App — пока оно открыто, сборку в нём не изменить."));
     }
     let conn = open(root)?;
     values(&conn, "_", "_", "1.21.1", Some("fabric"), Some("0"))?;

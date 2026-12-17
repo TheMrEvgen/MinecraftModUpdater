@@ -55,10 +55,10 @@ pub fn decode_share(text: &str) -> Result<Value> {
     let raw = base64::engine::general_purpose::URL_SAFE
         .decode(cleaned.as_bytes())
         .or_else(|_| base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(cleaned.trim_end_matches('=').as_bytes()))
-        .context("Некорректная строка: это не строка сборки")?;
+        .context(tr!("Некорректная строка: это не строка сборки"))?;
     let mut json = String::new();
-    flate2::read::ZlibDecoder::new(raw.as_slice()).read_to_string(&mut json).context("Некорректная строка: не распаковывается")?;
-    serde_json::from_str(&json).context("Некорректная строка: внутри не JSON")
+    flate2::read::ZlibDecoder::new(raw.as_slice()).read_to_string(&mut json).context(tr!("Некорректная строка: не распаковывается"))?;
+    serde_json::from_str(&json).context(tr!("Некорректная строка: внутри не JSON"))
 }
 
 /// Разобранная строка сборки (форматы v1 и v2).
@@ -74,22 +74,22 @@ pub struct ImportRequest {
 
 pub fn parse_share(data: &Value) -> Result<ImportRequest> {
     let Some(obj) = data.as_object().filter(|o| ["v", "mc", "l"].iter().all(|k| o.contains_key(*k))) else {
-        bail!("Неверный формат данных.");
+        bail!(tr!("Неверный формат данных."));
     };
     let text = |v: &Value| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
     let version = obj["v"].as_u64().unwrap_or(0);
     let (mods, strict) = match version {
         1 => {
             let list = obj.get("p").cloned().unwrap_or(json!([]));
-            let Some(list) = list.as_array() else { bail!("Неверный формат списка модов.") };
+            let Some(list) = list.as_array() else { bail!(tr!("Неверный формат списка модов.")) };
             (list.iter().filter_map(Value::as_str).map(|p| (p.to_string(), String::new())).collect(), false)
         }
         2 => {
             let map = obj.get("mods").cloned().unwrap_or(json!({}));
-            let Some(map) = map.as_object() else { bail!("Неверный формат списка модов.") };
+            let Some(map) = map.as_object() else { bail!(tr!("Неверный формат списка модов.")) };
             (map.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect(), obj["strict"] == true)
         }
-        _ => bail!("Неподдерживаемая версия формата данных."),
+        _ => bail!(tr!("Неподдерживаемая версия формата данных.")),
     };
     Ok(ImportRequest { version, game_version: text(&obj["mc"]), loader: text(&obj["l"]), mods, strict })
 }
@@ -231,7 +231,7 @@ pub fn write_curseforge_pack(path: &Path, manifest: &Value, overrides: &[(PathBu
         zip.write_all(serde_json::to_string_pretty(manifest)?.as_bytes())?;
         for (i, (source, relative)) in items.iter().enumerate() {
             zip.start_file(format!("{CURSEFORGE_OVERRIDES}/{relative}"), deflated())?;
-            std::io::copy(&mut File::open(source).with_context(|| format!("не читается {}", source.display()))?, &mut zip)?;
+            std::io::copy(&mut File::open(source).with_context(|| tr!("не читается {0}", source.display()))?, &mut zip)?;
             progress(i + 1, items.len());
         }
         zip.finish()?;

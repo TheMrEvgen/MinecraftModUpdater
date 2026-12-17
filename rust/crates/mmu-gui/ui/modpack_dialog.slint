@@ -49,7 +49,7 @@ export component ModpackDialog inherits Rectangle {
         layout := VerticalLayout {
             padding: 22px;
             spacing: 10px;
-            Text { text: "Установка сборки"; color: Theme.text-muted; font-size: 13px; }
+            Text { text: @tr("Установка сборки"); color: Theme.text-muted; font-size: 13px; }
             Text { text: root.title; color: Theme.text; font-size: 20px; font-weight: 700; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 8px;
@@ -57,9 +57,9 @@ export component ModpackDialog inherits Rectangle {
                 Text { text: root.info; color: Theme.text-muted; wrap: word-wrap; horizontal-stretch: 1; }
             }
             Rectangle { height: 4px; }
-            Text { text: "Название"; color: Theme.text-muted; font-size: 13px; }
-            Field { text <=> root.name; placeholder: "Название сборки"; }
-            Text { text: "Куда поставить"; color: Theme.text-muted; font-size: 13px; }
+            Text { text: @tr("Название"); color: Theme.text-muted; font-size: 13px; }
+            Field { text <=> root.name; placeholder: @tr("Название сборки"); }
+            Text { text: @tr("Куда поставить"); color: Theme.text-muted; font-size: 13px; }
             ComboBox {
                 model: root.targets;
                 current-index <=> root.target-index;
@@ -67,19 +67,19 @@ export component ModpackDialog inherits Rectangle {
             }
             if root.folder-chosen: HorizontalLayout {
                 spacing: 8px;
-                Field { horizontal-stretch: 1; text <=> root.folder; placeholder: "Папка для сборки"; }
-                Btn { has-icon: true; icon: @image-url("icons/folder.svg"); text: "Обзор…"; clicked => { root.browse(); } }
+                Field { horizontal-stretch: 1; text <=> root.folder; placeholder: @tr("Папка для сборки"); }
+                Btn { has-icon: true; icon: @image-url("icons/folder.svg"); text: @tr("Обзор…"); clicked => { root.browse(); } }
             }
             if root.folder-chosen: HorizontalLayout {
                 spacing: 10px;
                 Check { checked <=> root.own-folder; y: 1px; toggled => { root.options-changed(); } }
-                Text { text: "Создать внутри папку с названием сборки"; color: Theme.text; vertical-alignment: center; }
+                Text { text: @tr("Создать внутри папку с названием сборки"); color: Theme.text; vertical-alignment: center; }
             }
             if root.folder-chosen && root.loader-here-enabled: HorizontalLayout {
                 spacing: 10px;
                 Check { checked <=> root.loader-here; y: 1px; toggled => { root.options-changed(); } }
                 Text {
-                    text: "Поставить загрузчик в папку versions (Legacy Launcher, TLauncher и похожие)";
+                    text: @tr("Поставить загрузчик в папку versions (Legacy Launcher, TLauncher и похожие)");
                     color: Theme.text;
                     vertical-alignment: center;
                     wrap: word-wrap;
@@ -92,10 +92,10 @@ export component ModpackDialog inherits Rectangle {
                 spacing: 8px;
                 padding-top: 8px;
                 alignment: end;
-                Btn { text: "Отмена"; clicked => { root.cancel(); } }
+                Btn { text: @tr("Отмена"); clicked => { root.cancel(); } }
                 Btn {
                     kind: 1;
-                    text: "Установить";
+                    text: @tr("Установить");
                     enabled: root.can-install;
                     clicked => { root.install(); }
                 }
@@ -171,7 +171,7 @@ export component PackTaskDialog inherits Rectangle {
                 spacing: 8px;
                 padding-top: 8px;
                 alignment: end;
-                Btn { text: root.action != "" || root.busy ? "Отмена" : "Закрыть"; clicked => { root.cancel(); } }
+                Btn { text: root.action != "" || root.busy ? @tr("Отмена") : @tr("Закрыть"); clicked => { root.cancel(); } }
                 if root.action != "": Btn { kind: 1; text: root.action; clicked => { root.act(); } }
             }
         }
@@ -205,19 +205,19 @@ export component JobCard inherits Rectangle {
             }
             Text { text: root.job.title; color: Theme.text; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
             if job.state <= 1: Text {
-                text: "Отменить";
+                text: @tr("Отменить");
                 color: c-touch.has-hover ? Theme.danger : Theme.text-muted;
                 font-size: 12.5px;
                 c-touch := TouchArea { mouse-cursor: pointer; clicked => { root.cancel(root.job.id); } }
             }
             if job.state == 2: Text {
-                text: "Открыть";
+                text: @tr("Открыть");
                 color: o-touch.has-hover ? Theme.accent-hover : Theme.accent;
                 font-size: 12.5px;
                 o-touch := TouchArea { mouse-cursor: pointer; clicked => { root.open(root.job.id); } }
             }
             if job.state == 4: Text {
-                text: "Повторить";
+                text: @tr("Повторить");
                 color: r-touch.has-hover ? Theme.accent-hover : Theme.accent;
                 font-size: 12.5px;
                 r-touch := TouchArea { mouse-cursor: pointer; clicked => { root.retry(root.job.id); } }
@@ -281,10 +281,10 @@ export component ManualFilesDialog inherits Rectangle {
         layout := VerticalLayout {
             padding: 22px;
             spacing: 10px;
-            Text { text: "Файлы, которые нужно скачать вручную"; color: Theme.text-muted; font-size: 13px; }
+            Text { text: @tr("Файлы, которые нужно скачать вручную"); color: Theme.text-muted; font-size: 13px; }
             Text { text: root.title; color: Theme.text; font-size: 20px; font-weight: 700; wrap: word-wrap; }
             Text {
-                text: "Автор разрешает скачивать эти файлы только с сайта CurseForge. Откройте страницы и скачайте файлы браузером в папку «Загрузки» — программа сама заметит их и положит в сборку. Окно можно не закрывать.";
+                text: @tr("Автор разрешает скачивать эти файлы только с сайта CurseForge. Откройте страницы и скачайте файлы браузером в папку «Загрузки» — программа сама заметит их и положит в сборку. Окно можно не закрывать.");
                 color: Theme.text-muted; wrap: word-wrap;
             }
             Text { text: root.summary; color: Theme.text-faint; font-size: 12.5px; wrap: word-wrap; }
@@ -313,10 +313,10 @@ export component ManualFilesDialog inherits Rectangle {
                                 width: 170px;
                                 overflow: elide;
                             }
-                            Btn { height: 30px; text: "Страница"; enabled: row.has-page && !row.done; clicked => { root.page(i); } }
+                            Btn { height: 30px; text: @tr("Страница"); enabled: row.has-page && !row.done; clicked => { root.page(i); } }
                             if row.similar != "": Btn {
                                 height: 30px;
-                                text: "С Modrinth…";
+                                text: @tr("С Modrinth…");
                                 enabled: !row.done && !row.busy;
                                 clicked => { root.similar(i); }
                             }
@@ -327,10 +327,10 @@ export component ManualFilesDialog inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 padding-top: 8px;
-                Btn { text: "Открыть все страницы"; clicked => { root.open-all(); } }
-                Btn { text: "Открыть «Загрузки»"; clicked => { root.open-downloads(); } }
+                Btn { text: @tr("Открыть все страницы"); clicked => { root.open-all(); } }
+                Btn { text: @tr("Открыть «Загрузки»"); clicked => { root.open-downloads(); } }
                 Rectangle { horizontal-stretch: 1; }
-                Btn { kind: 1; text: "Готово"; clicked => { root.close(); } }
+                Btn { kind: 1; text: @tr("Готово"); clicked => { root.close(); } }
             }
         }
     }

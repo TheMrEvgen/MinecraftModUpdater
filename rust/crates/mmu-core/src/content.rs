@@ -33,10 +33,10 @@ impl Content {
 
     pub fn title(self) -> &'static str {
         match self {
-            Content::Mods => "Моды",
-            Content::Shaders => "Шейдеры",
-            Content::ResourcePacks => "Ресурспаки",
-            Content::DataPacks => "Датапаки",
+            Content::Mods => tr!("Моды"),
+            Content::Shaders => tr!("Шейдеры"),
+            Content::ResourcePacks => tr!("Ресурспаки"),
+            Content::DataPacks => tr!("Датапаки"),
         }
     }
 

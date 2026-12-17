@@ -55,7 +55,7 @@ pub fn fabric_server(agent: &ureq::Agent, folder: &Path, game_version: &str, loa
         .find(|i| i["stable"] == true)
         .or(installers.first())
         .and_then(|i| i["version"].as_str())
-        .context("справочник Fabric не вернул установщик")?;
+        .context(tr!("справочник Fabric не вернул установщик"))?;
     let url = format!("{FABRIC_META}/versions/loader/{game_version}/{loader_version}/{installer}/server/jar");
     loaders::download(agent, &url, &folder.join("fabric-server-launch.jar"))?;
     let command = format!("java -Xmx{}G -jar fabric-server-launch.jar nogui", memory_gb(memory_mb));
@@ -84,32 +84,30 @@ fn loader_server(agent: &ureq::Agent, folder: &Path, game_version: &str, loader:
     };
     match result {
         Ok(launcher) => (launcher, None),
-        Err(e) => ("README".into(), Some(format!("Сервер {loader} не скачан ({e:#}) — в архиве только моды, настройки и инструкция."))),
+        Err(e) => ("README".into(), Some(tr!("Сервер {0} не скачан ({1}) — в архиве только моды, настройки и инструкция.", loader, format!("{:#}", e)))),
     }
 }
 
 pub fn readme(loader: &str, game_version: &str, loader_version: &str, launcher: &str, client_only: &[String]) -> String {
-    let mut lines = vec![format!("Сборка для сервера: Minecraft {game_version}, {loader} {loader_version}."), String::new()];
+    let mut lines = vec![tr!("Сборка для сервера: Minecraft {0}, {1} {2}.", game_version, loader, loader_version), String::new()];
     match launcher {
         "start.bat" => lines.extend([
-            "1. Запустите start.bat (Windows) или start.sh (Linux) — сервер скачает Minecraft и остановится.".to_string(),
-            "2. Прочитайте EULA Minecraft и, если согласны, поставьте eula=true в файле eula.txt.".into(),
-            "3. Запустите start.bat ещё раз.".into(),
+            tr!("1. Запустите start.bat (Windows) или start.sh (Linux) — сервер скачает Minecraft и остановится.").to_string(),
+            tr!("2. Прочитайте EULA Minecraft и, если согласны, поставьте eula=true в файле eula.txt.").into(),
+            tr!("3. Запустите start.bat ещё раз.").into(),
         ]),
         "install.bat" => lines.extend([
-            format!("1. Запустите install.bat (Windows) или install.sh (Linux) — установится сервер {loader}."),
-            "2. Запустите run.bat (run.sh) — сервер создаст eula.txt и остановится.".into(),
-            "3. Прочитайте EULA Minecraft и, если согласны, поставьте eula=true в файле eula.txt.".into(),
-            "4. Запустите run.bat ещё раз. Память — в user_jvm_args.txt.".into(),
+            tr!("1. Запустите install.bat (Windows) или install.sh (Linux) — установится сервер {0}.", loader),
+            tr!("2. Запустите run.bat (run.sh) — сервер создаст eula.txt и остановится.").into(),
+            tr!("3. Прочитайте EULA Minecraft и, если согласны, поставьте eula=true в файле eula.txt.").into(),
+            tr!("4. Запустите run.bat ещё раз. Память — в user_jvm_args.txt.").into(),
         ]),
-        _ => lines.push(format!(
-            "Установите сервер {loader} {loader_version} для Minecraft {game_version} установщиком с сайта загрузчика и положите рядом папки mods и config из этого архива."
-        )),
+        _ => lines.push(tr!("Установите сервер {0} {1} для Minecraft {2} установщиком с сайта загрузчика и положите рядом папки mods и config из этого архива.", loader, loader_version, game_version)),
     }
-    lines.extend([String::new(), "Нужна Java той же версии, что и для игры.".into(), "https://www.minecraft.net/eula".into()]);
+    lines.extend([String::new(), tr!("Нужна Java той же версии, что и для игры.").into(), "https://www.minecraft.net/eula".into()]);
     if !client_only.is_empty() {
         lines.push(String::new());
-        lines.push("Не вошли (только для клиента):".into());
+        lines.push(tr!("Не вошли (только для клиента):").into());
         lines.extend(client_only.iter().map(|n| format!("  - {n}")));
     }
     lines.join("\n") + "\n"
@@ -185,7 +183,7 @@ pub fn build_pack(
     let result = (|| -> Result<PackResult> {
         let mods = folder.join("mods");
         fs::create_dir_all(&mods)?;
-        progress("Копируем моды…");
+        progress(tr!("Копируем моды…"));
         for path in mod_paths {
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
             fs::copy(path, mods.join(crate::jar::enabled_name(&name)))?;
@@ -195,10 +193,10 @@ pub fn build_pack(
                 copy_tree(&game_dir.join(name), &folder.join(name))?;
             }
         }
-        progress(&format!("Скачиваем сервер {loader}…"));
+        progress(&tr!("Скачиваем сервер {0}…", loader));
         let (launcher, warning) = loader_server(agent, &folder, game_version, loader, loader_version, memory_mb);
         write_text(&folder.join("README_SERVER.txt"), &readme(loader, game_version, loader_version, &launcher, client_only))?;
-        progress("Упаковываем архив…");
+        progress(tr!("Упаковываем архив…"));
         if let Some(parent) = target_zip.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -334,16 +332,16 @@ pub fn build_modpack_server(
     cancelled: &AtomicBool,
 ) -> Result<ServerResult> {
     if !modpack::folder_is_empty(folder) {
-        bail!("Папка для сервера должна быть пустой: {}", folder.display());
+        bail!(tr!("Папка для сервера должна быть пустой: {0}", folder.display()));
     }
     fs::create_dir_all(folder)?;
     let agent = client.agent();
     let mut result = ServerResult { folder: folder.into(), ..Default::default() };
     if let Some((url, filename)) = official_server_pack(cf, plan, project_id) {
-        progress(0, 1, &format!("Скачиваем официальный серверный пакет {filename}…"));
+        progress(0, 1, &tr!("Скачиваем официальный серверный пакет {0}…", filename));
         let archive = folder.join(&filename);
         loaders::download(agent, &url, &archive)?;
-        let mut zip = zip::ZipArchive::new(File::open(&archive)?).context("серверный пакет — не архив")?;
+        let mut zip = zip::ZipArchive::new(File::open(&archive)?).context(tr!("серверный пакет — не архив"))?;
         for i in 0..zip.len() {
             let mut member = zip.by_index(i)?;
             let Some(relative) = (!member.is_dir()).then(|| modpack::safe_relative(member.name())).flatten() else { continue };
@@ -359,7 +357,7 @@ pub fn build_modpack_server(
         result.launcher = "README".into();
         return Ok(result);
     }
-    progress(0, 1, "Выясняем, какие файлы нужны серверу…");
+    progress(0, 1, tr!("Выясняем, какие файлы нужны серверу…"));
     let (files, client_only) = server_files(client, plan);
     result.client_only = client_only;
     let jobs: Vec<(&PackFile, PathBuf)> =
@@ -373,14 +371,14 @@ pub fn build_modpack_server(
     let failed_paths: HashSet<&str> = failed.iter().map(|(p, _)| p.as_str()).collect();
     result.errors = failed.iter().map(|(p, e)| format!("{p}: {e}")).collect();
     result.mods = files.iter().filter(|f| f.path.starts_with("mods/") && !failed_paths.contains(f.path.as_str())).count();
-    progress(jobs.len(), jobs.len(), "Распаковываем настройки сборки…");
+    progress(jobs.len(), jobs.len(), tr!("Распаковываем настройки сборки…"));
     // Настройки: у .mrpack — общие и серверные (клиентские — нет), у CurseForge — overrides
     let prefixes = if plan.kind == "mrpack" { vec!["overrides/".to_string(), "server-overrides/".to_string()] } else { plan.overrides.clone() };
     extract(&plan.archive, folder, &prefixes)?;
     let loader = plan.loader.clone().unwrap_or_default();
     let game = plan.game_version.clone().unwrap_or_default();
     let loader_version = plan.loader_version.clone().unwrap_or_default();
-    progress(jobs.len(), jobs.len(), &format!("Скачиваем сервер {loader}…"));
+    progress(jobs.len(), jobs.len(), &tr!("Скачиваем сервер {0}…", loader));
     let (launcher, warning) = loader_server(agent, folder, &game, &loader, &loader_version, memory_mb);
     if let Some(warning) = warning {
         result.errors.push(warning);

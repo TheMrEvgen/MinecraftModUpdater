@@ -16,11 +16,11 @@ pub const SNAPSHOTS_DIR_NAME: &str = "snapshots";
 /// Почему сделан снимок → подпись.
 pub fn reason_title(reason: &str) -> &'static str {
     match reason {
-        "manual" => "создан вручную",
-        "update_all" => "перед обновлением всех модов",
-        "replace_all" => "перед заменой сборки",
-        "migrate" => "перед переходом на другую версию игры",
-        "restore" => "перед восстановлением снимка",
+        "manual" => tr!("создан вручную"),
+        "update_all" => tr!("перед обновлением всех модов"),
+        "replace_all" => tr!("перед заменой сборки"),
+        "migrate" => tr!("перед переходом на другую версию игры"),
+        "restore" => tr!("перед восстановлением снимка"),
         _ => "",
     }
 }
@@ -66,12 +66,12 @@ pub fn create(folder: &Path, reason: &str, content: Content, title: &str) -> Res
     }
     let now = chrono::Local::now();
     let dir = transaction::make_unique_dir(&snapshots_root(folder).join(now.format("%Y-%m-%d_%H-%M-%S_%6f").to_string()))
-        .context("не создаётся папка снимка")?;
+        .context(tr!("не создаётся папка снимка"))?;
     let mut entries = Vec::new();
     let mut total = 0;
     for name in &files {
         let source = folder.join(name);
-        link_or_copy(&source, &dir.join(name)).with_context(|| format!("не копируется {name}"))?;
+        link_or_copy(&source, &dir.join(name)).with_context(|| tr!("не копируется {0}", name))?;
         let size = fs::metadata(&source).map(|m| m.len()).unwrap_or(0);
         total += size;
         entries.push((name.clone(), size));

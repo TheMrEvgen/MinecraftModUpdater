@@ -24,7 +24,7 @@ pub const LAUNCHER_TITLES: &[(&str, &str)] = &[
 ];
 
 pub fn launcher_title(kind: &str) -> &'static str {
-    LAUNCHER_TITLES.iter().find(|(k, _)| *k == kind).map(|(_, t)| *t).unwrap_or("папку")
+    LAUNCHER_TITLES.iter().find(|(k, _)| *k == kind).map(|(_, t)| *t).unwrap_or(tr!("папку"))
 }
 
 /// Лаунчеры на этом компьютере: (ключ, папка — экземпляров Prism/MultiMC, .minecraft, данных Modrinth App…).
@@ -81,7 +81,7 @@ pub fn make_target(kind: &str, root: &Path, name: &str) -> Result<Target> {
             ),
             ..Default::default()
         },
-        other => bail!("Неизвестный лаунчер: {other}"),
+        other => bail!(tr!("Неизвестный лаунчер: {0}", other)),
     })
 }
 
@@ -125,7 +125,7 @@ pub fn prepare_target(agent: &ureq::Agent, target: &mut Target, plan: &PackPlan,
     if let (Some(dir), Some(loader)) = (loader_dir, plan.loader.as_deref()) {
         let game = plan.game_version.as_deref().unwrap_or("");
         let Some(version) = plan.loader_version.as_deref() else {
-            bail!("Не удалось узнать версию загрузчика {loader} для Minecraft {game}");
+            bail!(tr!("Не удалось узнать версию загрузчика {0} для Minecraft {1}", loader, game));
         };
         target.version_id = official::install_loader(agent, &dir, loader, game, version, progress)?;
     }
@@ -221,7 +221,7 @@ fn copy_tree(from: &Path, to: &Path) -> Result<()> {
         if entry.path().is_dir() {
             copy_tree(&entry.path(), &dest)?;
         } else {
-            fs::copy(entry.path(), &dest).with_context(|| format!("не копируется {}", entry.path().display()))?;
+            fs::copy(entry.path(), &dest).with_context(|| tr!("не копируется {0}", entry.path().display()))?;
         }
     }
     Ok(())
@@ -236,10 +236,10 @@ fn same_disk(a: &Path, b: &Path) -> bool {
 /// заменяются. `keep_source` — скопировать, ничего не удаляя в старой. Возвращает перенесённое.
 pub fn move_game_dir(source: &Path, target: &Path, keep_source: bool) -> Result<Vec<String>> {
     if !source.is_dir() {
-        bail!("Старой папки сборки нет: {}", source.display());
+        bail!(tr!("Старой папки сборки нет: {0}", source.display()));
     }
     if inside(target, source) {
-        bail!("Новая папка находится внутри старой — выберите папку вне её.");
+        bail!(tr!("Новая папка находится внутри старой — выберите папку вне её."));
     }
     fs::create_dir_all(target)?;
     let items = movable_items(source);
@@ -247,7 +247,7 @@ pub fn move_game_dir(source: &Path, target: &Path, keep_source: bool) -> Result<
         // Файлы копируются — нужно место
         let need: u64 = items.iter().map(|n| folder_size(&source.join(n))).sum();
         if let Some(free) = free_space(target).filter(|&free| need > free) {
-            bail!("Не хватает места: сборке нужно {}, а на диске свободно {}.", format_size(need), format_size(free));
+            bail!(tr!("Не хватает места: сборке нужно {0}, а на диске свободно {1}.", format_size(need), format_size(free)));
         }
     }
     let mut moved = Vec::new();
@@ -307,7 +307,7 @@ pub fn transfer(
     };
     let mut target = make_target(kind, root, name)?;
     if let Some(zip) = &target.curseforge_zip {
-        progress("Упаковываем архив для CurseForge App…");
+        progress(tr!("Упаковываем архив для CurseForge App…"));
         let manifest = exporters::curseforge_manifest(
             name,
             "",
@@ -324,7 +324,7 @@ pub fn transfer(
         let _ = fs::remove_dir_all(target.instance_dir.as_ref().unwrap_or(&target.game_dir)); // Новая папка
         return Err(e);
     }
-    progress(if keep_source { "Копируем сборку…" } else { "Переносим сборку…" });
+    progress(if keep_source { tr!("Копируем сборку…") } else { tr!("Переносим сборку…") });
     move_game_dir(game_dir, &target.game_dir, keep_source)?;
     register_target(&mut target, &plan)?;
     Ok(target)
@@ -363,7 +363,7 @@ pub struct Deletion {
 pub fn deletion_plan(profile: &crate::config::Profile) -> Result<Deletion> {
     let game_dir = profile.game_dir();
     if profile.mods_path.is_empty() || !game_dir.is_dir() {
-        bail!("Папки сборки нет на диске — просто уберите её из списка.");
+        bail!(tr!("Папки сборки нет на диске — просто уберите её из списка."));
     }
     let source = profile.source.as_str();
     if matches!(source, "prism" | "multimc") {
@@ -374,11 +374,8 @@ pub fn deletion_plan(profile: &crate::config::Profile) -> Result<Deletion> {
     }
     let shared = ["versions", "libraries", "launcher_profiles.json"].iter().any(|n| game_dir.join(n).exists());
     if shared || protected(&game_dir) {
-        bail!(
-            "«{}» — общая папка лаунчера (в ней версии игры и, возможно, другие сборки). Её нельзя удалить целиком: \
-             уберите сборку из списка, а лишнее удалите вручную.",
-            game_dir.display()
-        );
+        bail!(tr!("«{0}» — общая папка лаунчера (в ней версии игры и, возможно, другие сборки). Её нельзя удалить целиком: \
+             уберите сборку из списка, а лишнее удалите вручную.", game_dir.display()));
     }
     let mut deletion = Deletion { paths: vec![game_dir.clone()], ..Default::default() };
     let launcher_id = profile.extra.get("launcher_id").and_then(|v| v.as_str()).unwrap_or("");
@@ -392,7 +389,7 @@ pub fn deletion_plan(profile: &crate::config::Profile) -> Result<Deletion> {
         }
     }
     if source == "official" && deletion.official_key.is_empty() && norm(&game_dir) == norm(&official::minecraft_dir()) {
-        bail!("Это папка .minecraft самого лаунчера — удалить её целиком нельзя.");
+        bail!(tr!("Это папка .minecraft самого лаунчера — удалить её целиком нельзя."));
     }
     Ok(deletion)
 }

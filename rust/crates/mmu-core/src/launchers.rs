@@ -53,7 +53,7 @@ pub fn source_title(source: &str) -> &'static str {
         "modrinth" => "Modrinth App",
         "curseforge" => "CurseForge",
         "legacy" => "Legacy Launcher",
-        _ => "Вручную",
+        _ => tr!("Вручную"),
     }
 }
 

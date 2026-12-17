@@ -90,7 +90,7 @@ pub fn latest_loader_version(agent: &ureq::Agent, loader: &str, game_version: &s
 
 /// Скачивает файл целиком (установщики, серверные jar): через `.part`, чтобы не оставить обрывок.
 pub fn download(agent: &ureq::Agent, url: &str, dest: &std::path::Path) -> Result<()> {
-    let response = agent.get(url).call().with_context(|| format!("не скачался {url}"))?;
+    let response = agent.get(url).call().with_context(|| tr!("не скачался {0}", url))?;
     let part = dest.with_extension(format!(
         "{}part",
         dest.extension().map(|e| format!("{}.", e.to_string_lossy())).unwrap_or_default()

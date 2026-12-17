@@ -36,7 +36,7 @@ pub fn read_profiles(mc_dir: &Path) -> Result<Value> {
     let path = profiles_path(mc_dir);
     let data: Value = serde_json::from_str(&fs::read_to_string(&path)?)?;
     if !data["profiles"].is_object() {
-        bail!("Неизвестный формат файла {}", path.display());
+        bail!(tr!("Неизвестный формат файла {0}", path.display()));
     }
     Ok(data)
 }
@@ -130,16 +130,16 @@ pub fn install_loader(
     let base = match loader {
         "fabric" => FABRIC_META,
         "quilt" => QUILT_META,
-        other => bail!("{other} ставится только своим установщиком — поставьте его вручную."),
+        other => bail!(tr!("{0} ставится только своим установщиком — поставьте его вручную.", other)),
     };
     let id = version_id(loader, game_version, loader_version);
     let json_path = version_json(mc_dir, &id);
     if !json_path.is_file() {
-        progress(&format!("Ставим {loader} {loader_version}…"));
+        progress(&tr!("Ставим {0} {1}…", loader, loader_version));
         let url = format!("{base}/versions/loader/{game_version}/{loader_version}/profile/json");
-        let mut data: Value = agent.get(&url).call().with_context(|| format!("справочник {loader}"))?.into_json()?;
+        let mut data: Value = agent.get(&url).call().with_context(|| tr!("справочник {0}", loader))?.into_json()?;
         if data["id"].as_str().is_none_or(str::is_empty) {
-            bail!("Справочник {loader} не знает версию {loader_version} для Minecraft {game_version}");
+            bail!(tr!("Справочник {0} не знает версию {1} для Minecraft {2}", loader, loader_version, game_version));
         }
         data["id"] = id.clone().into();
         fs::create_dir_all(json_path.parent().unwrap_or(mc_dir))?;
@@ -184,10 +184,8 @@ fn install_with_installer(
     }
     let (minimum, maximum) = crate::java::required_java(game_version, Some(loader)).unwrap_or((17, None));
     let Some(java) = crate::java::find_java(minimum, maximum) else {
-        bail!(
-            "Для установки {loader} нужна Java {minimum} — её нет на компьютере. Запустите один раз Minecraft \
-             Launcher (он скачает свою Java) или установите Java {minimum}, затем повторите."
-        );
+        bail!(tr!("Для установки {0} нужна Java {1} — её нет на компьютере. Запустите один раз Minecraft \
+             Launcher (он скачает свою Java) или установите Java {1}, затем повторите.", loader, minimum));
     };
     ensure_profiles_file(mc_dir)?;
     let before = version_dirs(mc_dir);
@@ -195,9 +193,9 @@ fn install_with_installer(
     fs::create_dir_all(&work)?;
     let result = (|| -> Result<(bool, String)> {
         let installer = work.join(format!("{loader}-installer.jar"));
-        progress(&format!("Скачиваем установщик {loader} {loader_version}…"));
+        progress(&tr!("Скачиваем установщик {0} {1}…", loader, loader_version));
         loaders::download(agent, &installer_url(loader, game_version, loader_version), &installer)?;
-        progress(&format!("Ставим {loader} {loader_version} (установщик качает Minecraft и библиотеки)…"));
+        progress(&tr!("Ставим {0} {1} (установщик качает Minecraft и библиотеки)…", loader, loader_version));
         let mc_abs = std::path::absolute(mc_dir)?;
         let mut last = (false, String::new());
         // Старые и новые установщики называют ключ по-разному
@@ -205,7 +203,7 @@ fn install_with_installer(
             let mut command = Command::new(&java);
             command.arg("-jar").arg(&installer).arg(option).arg(&mc_abs).current_dir(&work);
             no_window(&mut command);
-            let output = command.output().context("установщик не запустился")?;
+            let output = command.output().context(tr!("установщик не запустился"))?;
             let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
             last = (output.status.success(), text);
             if !last.1.contains("not a recognized option") && !last.1.contains("UnrecognizedOption") {
@@ -221,7 +219,7 @@ fn install_with_installer(
         _ => {
             let lines: Vec<&str> = output.trim().lines().collect();
             let tail = lines[lines.len().saturating_sub(6)..].join("\n");
-            bail!("Установщик {loader} завершился с ошибкой:\n{tail}")
+            bail!(tr!("Установщик {0} завершился с ошибкой:\n{1}", loader, tail))
         }
     }
 }
@@ -281,7 +279,7 @@ pub fn remove_installation(mc_dir: &Path, key: &str) -> Result<Option<PathBuf>> 
 pub fn set_installation_version(mc_dir: &Path, key: &str, version: &str) -> Result<PathBuf> {
     let mut data = read_profiles(mc_dir)?;
     let profile = data["profiles"].get_mut(key).filter(|p| p.is_object());
-    let Some(profile) = profile else { bail!("Установка не найдена в Minecraft Launcher — возможно, её удалили.") };
+    let Some(profile) = profile else { bail!(tr!("Установка не найдена в Minecraft Launcher — возможно, её удалили.")) };
     profile["lastVersionId"] = version.into();
     write(mc_dir, &data)
 }

@@ -46,19 +46,19 @@ impl Personal {
 
 pub fn status_label(e: &ModEntry, p: &Personal) -> (&'static str, Tone) {
     if e.disabled {
-        return ("Выключен", Tone::Faint);
+        return (tr!("Выключен"), Tone::Faint);
     }
     if e.status == Status::UpdateAvailable && p.is_pinned(e) {
-        return ("Закреплён", Tone::Muted);
+        return (tr!("Закреплён"), Tone::Muted);
     }
     match e.status {
-        Status::NotChecked => ("Не проверено", Tone::Faint),
-        Status::UpToDate => ("Актуально", Tone::Muted),
-        Status::UpdateAvailable => ("Обновление", Tone::Accent),
-        Status::WrongGame => ("Не для этой версии", Tone::Warning),
-        Status::Duplicate => ("Дубликат", Tone::Danger),
-        Status::NotFound => ("Нет в каталогах", Tone::Faint),
-        Status::Required => ("Не установлен", Tone::Warning),
+        Status::NotChecked => (tr!("Не проверено"), Tone::Faint),
+        Status::UpToDate => (tr!("Актуально"), Tone::Muted),
+        Status::UpdateAvailable => (tr!("Обновление"), Tone::Accent),
+        Status::WrongGame => (tr!("Не для этой версии"), Tone::Warning),
+        Status::Duplicate => (tr!("Дубликат"), Tone::Danger),
+        Status::NotFound => (tr!("Нет в каталогах"), Tone::Faint),
+        Status::Required => (tr!("Не установлен"), Tone::Warning),
     }
 }
 
@@ -85,12 +85,12 @@ pub enum Group {
 impl Group {
     pub fn title(self) -> &'static str {
         match self {
-            Group::Problems => "Проблемы",
-            Group::Updates => "Обновления",
-            Group::Install => "К установке",
-            Group::Ok => "Актуальные",
-            Group::NotFound => "Нет в каталогах",
-            Group::Disabled => "Выключенные",
+            Group::Problems => tr!("Проблемы"),
+            Group::Updates => tr!("Обновления"),
+            Group::Install => tr!("К установке"),
+            Group::Ok => tr!("Актуальные"),
+            Group::NotFound => tr!("Нет в каталогах"),
+            Group::Disabled => tr!("Выключенные"),
         }
     }
 }
@@ -129,12 +129,12 @@ impl Category {
 
     pub fn title(self) -> &'static str {
         match self {
-            Category::All => "Все",
-            Category::Updates => "Обновления",
-            Category::Problems => "Проблемы",
-            Category::NotFound => "Нет в каталогах",
-            Category::Disabled => "Выключенные",
-            Category::Install => "К установке",
+            Category::All => tr!("Все"),
+            Category::Updates => tr!("Обновления"),
+            Category::Problems => tr!("Проблемы"),
+            Category::NotFound => tr!("Нет в каталогах"),
+            Category::Disabled => tr!("Выключенные"),
+            Category::Install => tr!("К установке"),
         }
     }
 
@@ -168,10 +168,10 @@ impl Sort {
     pub const ALL: [Sort; 4] = [Sort::Status, Sort::Name, Sort::Updated, Sort::Size];
     pub fn title(self) -> &'static str {
         match self {
-            Sort::Status => "Сначала важное",
-            Sort::Name => "По имени",
-            Sort::Updated => "Недавно обновлённые",
-            Sort::Size => "По размеру",
+            Sort::Status => tr!("Сначала важное"),
+            Sort::Name => tr!("По имени"),
+            Sort::Updated => tr!("Недавно обновлённые"),
+            Sort::Size => tr!("По размеру"),
         }
     }
 }
@@ -189,58 +189,58 @@ pub fn is_loader_category(c: &str) -> bool {
 
 pub fn category_label(c: &str) -> &str {
     match c {
-        "adventure" => "приключения",
-        "cursed" => "необычное",
-        "decoration" => "декор",
-        "economy" => "экономика",
-        "equipment" => "снаряжение",
-        "food" => "еда",
-        "game-mechanics" => "механики",
-        "library" => "библиотека",
-        "magic" => "магия",
-        "management" => "управление",
-        "minigame" => "мини-игры",
-        "mobs" => "мобы",
-        "optimization" => "оптимизация",
-        "social" => "общение",
-        "storage" => "хранение",
-        "technology" => "технологии",
-        "transportation" => "транспорт",
-        "utility" => "утилиты",
-        "worldgen" => "генерация мира",
-        "atmosphere" => "атмосфера",
-        "bloom" => "свечение",
-        "cartoon" => "мультяшные",
-        "colored-lighting" => "цветной свет",
-        "fantasy" => "фэнтези",
-        "foliage" => "растительность",
-        "high" => "мощные ПК",
-        "low" => "слабые ПК",
-        "medium" => "средние ПК",
-        "path-tracing" => "трассировка пути",
+        "adventure" => tr!("приключения"),
+        "cursed" => tr!("необычное"),
+        "decoration" => tr!("декор"),
+        "economy" => tr!("экономика"),
+        "equipment" => tr!("снаряжение"),
+        "food" => tr!("еда"),
+        "game-mechanics" => tr!("механики"),
+        "library" => tr!("библиотека"),
+        "magic" => tr!("магия"),
+        "management" => tr!("управление"),
+        "minigame" => tr!("мини-игры"),
+        "mobs" => tr!("мобы"),
+        "optimization" => tr!("оптимизация"),
+        "social" => tr!("общение"),
+        "storage" => tr!("хранение"),
+        "technology" => tr!("технологии"),
+        "transportation" => tr!("транспорт"),
+        "utility" => tr!("утилиты"),
+        "worldgen" => tr!("генерация мира"),
+        "atmosphere" => tr!("атмосфера"),
+        "bloom" => tr!("свечение"),
+        "cartoon" => tr!("мультяшные"),
+        "colored-lighting" => tr!("цветной свет"),
+        "fantasy" => tr!("фэнтези"),
+        "foliage" => tr!("растительность"),
+        "high" => tr!("мощные ПК"),
+        "low" => tr!("слабые ПК"),
+        "medium" => tr!("средние ПК"),
+        "path-tracing" => tr!("трассировка пути"),
         "pbr" => "PBR",
-        "potato" => "очень слабые ПК",
-        "realistic" => "реализм",
-        "reflections" => "отражения",
-        "screenshot" => "для скриншотов",
-        "semi-realistic" => "полуреализм",
-        "shadows" => "тени",
-        "vanilla-like" => "как в ванилле",
-        "combat" => "бой",
-        "core-shaders" => "core-шейдеры",
-        "gui" => "интерфейс",
-        "audio" => "звуки",
-        "blocks" => "блоки",
-        "entities" => "существа",
-        "environment" => "окружение",
-        "fonts" => "шрифты",
-        "items" => "предметы",
-        "locale" => "перевод",
-        "models" => "модели",
-        "simplistic" => "минимализм",
-        "themed" => "тематические",
-        "tweaks" => "твики",
-        "utility-pack" => "полезное",
+        "potato" => tr!("очень слабые ПК"),
+        "realistic" => tr!("реализм"),
+        "reflections" => tr!("отражения"),
+        "screenshot" => tr!("для скриншотов"),
+        "semi-realistic" => tr!("полуреализм"),
+        "shadows" => tr!("тени"),
+        "vanilla-like" => tr!("как в ванилле"),
+        "combat" => tr!("бой"),
+        "core-shaders" => tr!("core-шейдеры"),
+        "gui" => tr!("интерфейс"),
+        "audio" => tr!("звуки"),
+        "blocks" => tr!("блоки"),
+        "entities" => tr!("существа"),
+        "environment" => tr!("окружение"),
+        "fonts" => tr!("шрифты"),
+        "items" => tr!("предметы"),
+        "locale" => tr!("перевод"),
+        "models" => tr!("модели"),
+        "simplistic" => tr!("минимализм"),
+        "themed" => tr!("тематические"),
+        "tweaks" => tr!("твики"),
+        "utility-pack" => tr!("полезное"),
         other => other,
     }
 }
@@ -255,13 +255,13 @@ pub fn entry_tags(e: &ModEntry, p: &Personal) -> Vec<(String, String)> {
         .collect();
     if !e.client_side.is_empty() && !e.server_side.is_empty() {
         let side = if e.server_side == "unsupported" {
-            ("side:client", "только клиент")
+            ("side:client", tr!("только клиент"))
         } else if e.client_side == "unsupported" {
-            ("side:server", "только сервер")
+            ("side:server", tr!("только сервер"))
         } else if e.client_side == "required" && e.server_side == "required" {
-            ("side:both", "клиент и сервер")
+            ("side:both", tr!("клиент и сервер"))
         } else {
-            ("side:any", "клиент или сервер")
+            ("side:any", tr!("клиент или сервер"))
         };
         tags.push((side.0.to_string(), side.1.to_string()));
     }
@@ -292,16 +292,16 @@ pub fn subtitle(e: &ModEntry) -> (String, Option<Tone>) {
         return (format!("⚠ {}", capitalize(&issues.join(", "))), Some(tone));
     }
     if let (Some(version), Some(_)) = (e.new_version(), e.manual_url()) {
-        return (format!("Новая версия {version} — автор разрешает скачивать её только с сайта CurseForge"), Some(Tone::Info));
+        return (tr!("Новая версия {0} — автор разрешает скачивать её только с сайта CurseForge", version), Some(Tone::Info));
     }
     if e.status == Status::Required && !e.required_by.is_empty() {
-        return (format!("Нужен для: {}", e.required_by.join(", ")), Some(Tone::Warning));
+        return (tr!("Нужен для: {0}", e.required_by.join(", ")), Some(Tone::Warning));
     }
     if !e.description.is_empty() {
         return (e.description.split_whitespace().collect::<Vec<_>>().join(" "), None);
     }
     if !e.required_by.is_empty() {
-        return (format!("Зависимость для: {}", e.required_by.join(", ")), None);
+        return (tr!("Зависимость для: {0}", e.required_by.join(", ")), None);
     }
     (e.file_name.clone(), None)
 }
@@ -311,10 +311,10 @@ pub fn entry_issues(e: &ModEntry) -> Vec<String> {
     let mut issues = Vec::new();
     match (&e.duplicate_of, &e.duplicate_source) {
         (Some(file), Some(source)) => {
-            issues.push(format!("этот мод уже стоит с {source} ({file}) — оставьте одну копию, иначе игра упадёт"))
+            issues.push(tr!("этот мод уже стоит с {0} ({1}) — оставьте одну копию, иначе игра упадёт", source, file))
         }
-        (Some(file), None) => issues.push(format!("лишняя копия — основной файл {file}")),
-        _ if !e.duplicates.is_empty() => issues.push(format!("дубликат: {}", e.duplicates.join(", "))),
+        (Some(file), None) => issues.push(tr!("лишняя копия — основной файл {0}", file)),
+        _ if !e.duplicates.is_empty() => issues.push(tr!("дубликат: {0}", e.duplicates.join(", "))),
         _ => {}
     }
     if e.disabled {
@@ -377,7 +377,7 @@ pub fn matches_query(e: &ModEntry, p: &Personal, query: &str) -> bool {
         let word = word.to_lowercase();
         if let Some(tag) = word.strip_prefix("tag:") {
             return entry_tags(e, p).iter().any(|(k, t)| t.to_lowercase().contains(tag) || k.ends_with(tag))
-                || (tag == "без категории" && !entry_tags(e, p).iter().any(|(k, _)| k.starts_with("cat:")));
+                || (tag == tr!("без категории") && !entry_tags(e, p).iter().any(|(k, _)| k.starts_with("cat:")));
         }
         match word.as_str() {
             "is:fav" | "is:favorite" => p.is_favorite(e),
@@ -438,9 +438,9 @@ impl ViewMode {
 
     pub fn title(self) -> &'static str {
         match self {
-            ViewMode::Flat => "Все",
-            ViewMode::Mine => "Только мои",
-            ViewMode::Tree => "Дерево",
+            ViewMode::Flat => tr!("Все"),
+            ViewMode::Mine => tr!("Только мои"),
+            ViewMode::Tree => tr!("Дерево"),
         }
     }
 }
@@ -448,9 +448,9 @@ impl ViewMode {
 /// Подпись типа зависимости в дереве.
 pub fn dep_kind_title(kind: &str) -> &'static str {
     match kind {
-        "required" => "обязательная",
-        "optional" => "необязательная",
-        "incompatible" => "несовместимая",
+        "required" => tr!("обязательная"),
+        "optional" => tr!("необязательная"),
+        "incompatible" => tr!("несовместимая"),
         _ => "",
     }
 }
@@ -636,12 +636,14 @@ pub fn build_rows(
 
 pub fn format_size(size: u64) -> String {
     let mut value = size as f64;
-    for unit in ["Б", "КБ", "МБ", "ГБ"] {
-        if value < 1024.0 || unit == "ГБ" {
-            return if unit == "Б" || unit == "КБ" {
+    for unit in [tr!("Б"), tr!("КБ"), tr!("МБ"), tr!("ГБ")] {
+        if value < 1024.0 || unit == tr!("ГБ") {
+            return if unit == tr!("Б") || unit == tr!("КБ") {
                 format!("{value:.0} {unit}")
-            } else {
+            } else if crate::i18n::language() == crate::i18n::DEFAULT_LANGUAGE {
                 format!("{value:.1} {unit}").replace('.', ",")
+            } else {
+                format!("{value:.1} {unit}")
             };
         }
         value /= 1024.0;

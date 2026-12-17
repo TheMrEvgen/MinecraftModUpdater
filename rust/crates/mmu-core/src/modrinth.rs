@@ -217,8 +217,8 @@ impl Client {
 
     fn post<T: for<'de> Deserialize<'de>>(&self, path: &str, body: serde_json::Value) -> Result<T> {
         let url = format!("{}{}", self.base, path);
-        let response = self.agent.post(&url).send_json(body).with_context(|| format!("запрос {path}"))?;
-        response.into_json().with_context(|| format!("ответ {path}"))
+        let response = self.agent.post(&url).send_json(body).with_context(|| tr!("запрос {0}", path))?;
+        response.into_json().with_context(|| tr!("ответ {0}", path))
     }
 
     fn get<T: for<'de> Deserialize<'de>>(&self, path: &str, query: &[(&str, &str)]) -> Result<T> {
@@ -227,8 +227,8 @@ impl Client {
         for (k, v) in query {
             request = request.query(k, v);
         }
-        let response = request.call().with_context(|| format!("запрос {path}"))?;
-        response.into_json().with_context(|| format!("ответ {path}"))
+        let response = request.call().with_context(|| tr!("запрос {0}", path))?;
+        response.into_json().with_context(|| tr!("ответ {0}", path))
     }
 
     /// Установленные версии по SHA-1 (POST /version_files). Ключ — хеш.

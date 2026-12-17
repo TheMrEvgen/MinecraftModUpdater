@@ -29,6 +29,9 @@
 //!   [`server`] — `server_pack.py` и `modpack_server.py`
 //! - [`java`] — часть `java_check.py`, [`loaders`] — версии загрузчиков, [`process`] — процессы и Корзина
 
+#[macro_use]
+pub mod i18n;
+pub mod background;
 pub mod bisect;
 pub mod cache;
 pub mod catalog;

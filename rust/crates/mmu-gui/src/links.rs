@@ -1,11 +1,11 @@
 //! Аргументы от второй копии программы и ссылки `modupdater://` (как `handle_external` Python-версии),
 //! удаление программы из «Установки программ» (`--uninstall`).
 
+use mmu_core::tr;
 use std::path::PathBuf;
 
 use mmu_core::installer;
 use mmu_core::modrinth::Client;
-use slint::ComponentHandle;
 
 use crate::app::{post, ui_of, with_app, App};
 use crate::instance;
@@ -29,9 +29,7 @@ impl App {
         if args == ["--tray"] {
             return; // Повторный автозапуск — программа и так работает
         }
-        let ui = ui_of(self);
-        let _ = ui.window().show();
-        ui.window().set_minimized(false);
+        self.show_window();
         for arg in args {
             if arg == "--activate" {
                 continue;
@@ -53,7 +51,7 @@ impl App {
     /// `modupdater://import/<строка>`, `mod/<slug>`, `profile/<имя>`, `mrpack?url=https://…`.
     pub fn open_link(&mut self, link: &str) {
         let Some((action, value, params)) = instance::parse_link(link) else {
-            self.toast(&format!("Неизвестная ссылка: {link}"), 2);
+            self.toast(&tr!("Неизвестная ссылка: {0}", link), 2);
             return;
         };
         match action.as_str() {
@@ -69,39 +67,39 @@ impl App {
             }
             "mrpack" => match params.iter().find(|(k, _)| k == "url").map(|(_, v)| v.clone()) {
                 Some(url) if url.to_lowercase().starts_with("https://") => self.open_remote_mrpack(url),
-                Some(_) => self.toast("Сборку можно открыть только по адресу https://", 2),
-                None => self.toast(&format!("Неизвестная ссылка: {link}"), 2),
+                Some(_) => self.toast(tr!("Сборку можно открыть только по адресу https://"), 2),
+                None => self.toast(&tr!("Неизвестная ссылка: {0}", link), 2),
             },
-            "profile" => self.toast(&format!("Сборки «{value}» нет в программе"), 2),
-            _ => self.toast(&format!("Неизвестная ссылка: {link}"), 2),
+            "profile" => self.toast(&tr!("Сборки «{0}» нет в программе", value), 2),
+            _ => self.toast(&tr!("Неизвестная ссылка: {0}", link), 2),
         }
     }
 
     fn open_remote_mrpack(&mut self, url: String) {
-        self.toast("Скачиваю сборку…", 0);
+        self.toast(tr!("Скачиваю сборку…"), 0);
         std::thread::spawn(move || {
             let target = std::env::temp_dir().join("modupdater-import.mrpack");
             let result = mmu_core::loaders::download(Client::default().agent(), &url, &target);
             post(move |app| match result {
                 Ok(()) => app.open_modpack_file(&target),
-                Err(e) => app.toast(&format!("Не удалось скачать сборку: {e:#}"), 3),
+                Err(e) => app.toast(&tr!("Не удалось скачать сборку: {0}", format!("{:#}", e)), 3),
             });
         });
     }
 
     /// «Удалить» в «Установке программ»: подтверждение, затем вопрос о настройках; после удаления окно закрывается.
     pub fn uninstall_flow(&mut self) {
-        let text = "Будут удалены программа, ярлыки и связь с файлами .mrpack и ссылками modupdater://. \
-                    Ваши сборки, моды и бэкапы в папках игры не затрагиваются.";
+        let text = tr!("Будут удалены программа, ярлыки и связь с файлами .mrpack и ссылками modupdater://. \
+                    Ваши сборки, моды и бэкапы в папках игры не затрагиваются.");
         self.confirm_or(
-            "Удаление Minecraft Mod Updater",
+            tr!("Удаление Minecraft Mod Updater"),
             text,
-            "Удалить",
+            tr!("Удалить"),
             |app| {
                 app.confirm_or(
-                    "Настройки программы",
-                    "Удалить также настройки, заметки и кэш программы? Если оставить — они подхватятся при новой установке.",
-                    "Удалить настройки",
+                    tr!("Настройки программы"),
+                    tr!("Удалить также настройки, заметки и кэш программы? Если оставить — они подхватятся при новой установке."),
+                    tr!("Удалить настройки"),
                     |app| app.uninstall_now(true),
                     |app| app.uninstall_now(false),
                 );
@@ -117,11 +115,11 @@ impl App {
         let running_installed = installer::state(&paths).running_installed;
         instance::stop();
         let done = installer::uninstall(&paths, remove_data, running_installed);
-        self.log(&format!("Удаление: {}", done.join("; ")));
+        self.log(&tr!("Удаление: {0}", done.join("; ")));
         self.confirm_or(
-            "Программа удалена",
-            "Ярлыки и записи удалены. Окно закроется — папка программы будет удалена следом.",
-            "Закрыть",
+            tr!("Программа удалена"),
+            tr!("Ярлыки и записи удалены. Окно закроется — папка программы будет удалена следом."),
+            tr!("Закрыть"),
             |_| {
                 let _ = slint::quit_event_loop();
             },

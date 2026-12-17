@@ -73,7 +73,7 @@ impl ScanCache {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let conn = Connection::open(path).with_context(|| format!("не открывается {}", path.display()))?;
+        let conn = Connection::open(path).with_context(|| tr!("не открывается {0}", path.display()))?;
         // Кэш могут одновременно писать окно и фоновая проверка — ждём освобождения базы, а не падаем
         conn.busy_timeout(Duration::from_secs(30))?;
         conn.execute_batch(

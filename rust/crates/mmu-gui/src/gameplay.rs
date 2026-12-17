@@ -1,6 +1,7 @@
 //! Игра: наблюдение за запуском, история запусков, разбор вылета, поиск проблемного мода и снимки сборки
 //! (как `window/game.py` и снимки из `window/modpack.py` Python-версии).
 
+use mmu_core::tr;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -35,6 +36,10 @@ pub struct GameState {
 }
 
 impl App {
+    pub(crate) fn game_is_running(&self) -> bool {
+        self.game.running
+    }
+
     fn mods_dir(&self) -> Option<PathBuf> {
         self.content_dir_for(Content::Mods)
     }
@@ -53,13 +58,13 @@ impl App {
             .snapshots
             .iter()
             .map(|s| {
-                let mut subtitle = format!("{} файлов · {}", s.files.len(), format_size(s.total_size));
+                let mut subtitle = tr!("{0} файлов · {1}", s.files.len(), format_size(s.total_size));
                 let reason = snapshots::reason_title(&s.reason);
                 if !reason.is_empty() {
                     subtitle = format!("{reason} · {subtitle}");
                 }
                 HistoryItem {
-                    title: format!("Снимок — {}", s.created.replace('T', " ")).into(),
+                    title: tr!("Снимок — {0}", s.created.replace('T', " ")).into(),
                     subtitle: subtitle.into(),
                     details: SharedString::new(),
                 }
@@ -72,28 +77,24 @@ impl App {
         let Some(dir) = self.content_dir() else { return };
         match action {
             "create" => match snapshots::create(&dir, "manual", self.content, "") {
-                Ok(Some(s)) => self.toast(&format!("Снимок сохранён: {} файлов", s.files.len()), 1),
-                Ok(None) => self.toast("Папка пуста — сохранять нечего", 2),
-                Err(e) => self.toast(&format!("Не удалось сохранить снимок: {e:#}"), 3),
+                Ok(Some(s)) => self.toast(&tr!("Снимок сохранён: {0} файлов", s.files.len()), 1),
+                Ok(None) => self.toast(tr!("Папка пуста — сохранять нечего"), 2),
+                Err(e) => self.toast(&tr!("Не удалось сохранить снимок: {0}", format!("{:#}", e)), 3),
             },
             "restore" => {
                 let Some(snapshot) = self.game.snapshots.get(index as usize).cloned() else { return };
                 if game::game_running(&dir) || self.mods_dir().is_some_and(|m| game::game_running(&m)) {
-                    self.toast("Закройте игру — пока она запущена, файлы модов заняты", 3);
+                    self.toast(tr!("Закройте игру — пока она запущена, файлы модов заняты"), 3);
                     return;
                 }
-                let text = format!(
-                    "Папка вернётся к состоянию от {} ({} файлов). Нынешние файлы уйдут в бэкап — это можно откатить на вкладке «Операции».",
-                    snapshot.created.replace('T', " "),
-                    snapshot.files.len()
-                );
+                let text = tr!("Папка вернётся к состоянию от {0} ({1} файлов). Нынешние файлы уйдут в бэкап — это можно откатить на вкладке «Операции».", snapshot.created.replace('T', " "), snapshot.files.len());
                 let content = self.content;
-                self.confirm("Вернуться к снимку?", &text, "Вернуться", false, move |app| {
+                self.confirm(tr!("Вернуться к снимку?"), &text, tr!("Вернуться"), false, move |app| {
                     let errors = snapshots::restore(&dir, &snapshot, content);
                     if errors.is_empty() {
-                        app.toast("Сборка возвращена к снимку", 1);
+                        app.toast(tr!("Сборка возвращена к снимку"), 1);
                     } else {
-                        app.toast(&format!("Восстановлено с ошибками: {}", errors.join("; ")), 3);
+                        app.toast(&tr!("Восстановлено с ошибками: {0}", errors.join("; ")), 3);
                     }
                     app.forget_results();
                     app.refresh_history();
@@ -103,10 +104,10 @@ impl App {
             }
             "delete" => {
                 let Some(snapshot) = self.game.snapshots.get(index as usize).cloned() else { return };
-                let text = format!("Снимок от {} будет удалён.", snapshot.created.replace('T', " "));
-                self.confirm("Удалить снимок?", &text, "Удалить", true, move |app| {
+                let text = tr!("Снимок от {0} будет удалён.", snapshot.created.replace('T', " "));
+                self.confirm(tr!("Удалить снимок?"), &text, tr!("Удалить"), true, move |app| {
                     if let Err(e) = snapshots::delete(&snapshot) {
-                        app.toast(&format!("Не удалось удалить: {e}"), 3);
+                        app.toast(&tr!("Не удалось удалить: {0}", e), 3);
                     }
                     app.refresh_snapshots();
                 });
@@ -129,7 +130,7 @@ impl App {
                 snapshots::prune(&dir, keep);
             }
             Ok(None) => {}
-            Err(e) => self.log(&format!("Снимок перед обновлением не сохранился: {e:#}")),
+            Err(e) => self.log(&tr!("Снимок перед обновлением не сохранился: {0}", format!("{:#}", e))),
         }
     }
 
@@ -193,14 +194,14 @@ impl App {
         let report = match report {
             Ok(r) => r,
             Err(e) => {
-                ui.set_crash_summary(format!("Файл не читается: {e}").into());
+                ui.set_crash_summary(tr!("Файл не читается: {0}", e).into());
                 return;
             }
         };
         ui.set_crash_summary(report.summary.join("\n").into());
         let mut fixes: Vec<SharedString> = report.diagnosis.iter().map(|d| SharedString::from(d.text.as_str())).collect();
         if !report.diagnosis.is_empty() {
-            fixes.push("Это не ошибка мода — выключать моды не нужно, исправьте настройку лаунчера или загрузчик.".into());
+            fixes.push(tr!("Это не ошибка мода — выключать моды не нужно, исправьте настройку лаунчера или загрузчик.").into());
         }
         ui.set_crash_fixes(ModelRc::new(VecModel::from(fixes)));
         let suspects: Vec<CrashSuspect> = report
@@ -241,7 +242,7 @@ impl App {
                     match ops::set_disabled(&entry.path, disable) {
                         Ok(p) => p,
                         Err(e) => {
-                            self.toast(&format!("{}: {e:#} — закройте игру", entry.name), 3);
+                            self.toast(&tr!("{0}: {1} — закройте игру", entry.name, format!("{:#}", e)), 3);
                             return;
                         }
                     }
@@ -251,7 +252,7 @@ impl App {
                     e.file_name = new_path.file_name().unwrap_or_default().to_string_lossy().into_owned();
                     e.path = new_path;
                 }
-                self.toast(&format!("«{}» {}", entry.name, if disable { "выключен" } else { "включен" }), 1);
+                self.toast(&format!("«{}» {}", entry.name, if disable { tr!("выключен") } else { tr!("включен") }), 1);
                 let index = ui_of(self).get_crash_file_index().max(0) as usize;
                 self.crash_analyze(index);
             }
@@ -317,11 +318,11 @@ impl App {
         let name = |e: &ModEntry| jar::enabled_name(&e.file_name).to_string();
         let enabled: Vec<String> = mods.iter().filter(|e| !e.disabled).map(name).collect();
         if enabled.len() < 2 {
-            self.toast("Для поиска нужно хотя бы два включённых мода", 2);
+            self.toast(tr!("Для поиска нужно хотя бы два включённых мода"), 2);
             return;
         }
         if self.mods_dir().is_some_and(|d| game::game_running(&d)) {
-            self.toast("Закройте игру — пока она запущена, моды нельзя выключать", 3);
+            self.toast(tr!("Закройте игру — пока она запущена, моды нельзя выключать"), 3);
             return;
         }
         let by_pid: HashMap<&str, String> = mods.iter().filter_map(|e| Some((e.project_id.as_deref()?, name(e)))).collect();
@@ -336,12 +337,10 @@ impl App {
         let disabled: Vec<String> = mods.iter().filter(|e| e.disabled).map(name).collect();
         let session = BisectSession::start(&enabled, &disabled, requires);
         let steps = session.steps_left().max(1);
-        let text = format!(
-            "Программа будет по очереди выключать половину модов, а вы — запускать игру и отвечать, осталась ли проблема. \
-             Понадобится около {steps} запусков игры.\n\nМоды, которые нужны выключенным, выключаются вместе с ними — ложных \
-             ошибок из-за зависимостей не будет. В конце всё вернётся как было."
-        );
-        self.confirm("Поиск проблемного мода", &text, "Начать", false, move |app| {
+        let text = tr!("Программа будет по очереди выключать половину модов, а вы — запускать игру и отвечать, осталась ли проблема. \
+             Понадобится около {0} запусков игры.\n\nМоды, которые нужны выключенным, выключаются вместе с ними — ложных \
+             ошибок из-за зависимостей не будет. В конце всё вернётся как было.", steps);
+        self.confirm(tr!("Поиск проблемного мода"), &text, tr!("Начать"), false, move |app| {
             app.save_bisect(Some(&session));
             app.apply_bisect_state(&session);
         });
@@ -358,7 +357,7 @@ impl App {
         self.store_results();
         self.refresh_rows();
         if !errors.is_empty() {
-            self.toast(&format!("Не всё переключилось — закройте игру и повторите.\n{}", errors.join("\n")), 3);
+            self.toast(&tr!("Не всё переключилось — закройте игру и повторите.\n{0}", errors.join("\n")), 3);
         }
     }
 
@@ -386,16 +385,10 @@ impl App {
             Some(s) if s.done() => {
                 let culprit = s.culprit().unwrap_or("");
                 let name = self.entries.iter().find(|e| jar::enabled_name(&e.file_name) == culprit).map(|e| e.name.clone()).unwrap_or(culprit.to_string());
-                (format!("Проблемный мод найден: «{name}». Выключить его, а остальное вернуть как было?"), true)
+                (tr!("Проблемный мод найден: «{0}». Выключить его, а остальное вернуть как было?", name), true)
             }
             Some(s) => (
-                format!(
-                    "Поиск проблемного мода: шаг {} из {}. Выключено модов: {}, подозреваемых: {}. Запустите игру и проверьте, осталась ли проблема.",
-                    s.step + 1,
-                    s.step + s.steps_left(),
-                    s.disabled_now.len(),
-                    s.suspects.len()
-                ),
+                tr!("Поиск проблемного мода: шаг {0} из {1}. Выключено модов: {2}, подозреваемых: {3}. Запустите игру и проверьте, осталась ли проблема.", s.step + 1, s.step + s.steps_left(), s.disabled_now.len(), s.suspects.len()),
                 false,
             ),
         };
@@ -411,7 +404,7 @@ impl App {
         match action {
             "yes" | "no" => {
                 if self.mods_dir().is_some_and(|d| game::game_running(&d)) {
-                    self.toast("Сначала закройте игру", 2);
+                    self.toast(tr!("Сначала закройте игру"), 2);
                     return;
                 }
                 session.answer(action == "yes");
@@ -421,9 +414,9 @@ impl App {
             "keep" | "restore" => self.bisect_finish(&session, action == "keep"),
             "cancel" => {
                 self.confirm_or(
-                    "Прервать поиск",
-                    "Вернуть все моды в состояние до начала поиска?",
-                    "Вернуть",
+                    tr!("Прервать поиск"),
+                    tr!("Вернуть все моды в состояние до начала поиска?"),
+                    tr!("Вернуть"),
                     move |app| app.bisect_finish(&session, false),
                     |_| {},
                 );
@@ -442,8 +435,8 @@ impl App {
         self.set_disabled_names(&names);
         self.refresh_bisect_banner();
         let text = match culprit.filter(|_| keep_culprit_disabled) {
-            Some(c) => format!("Поиск завершён: «{c}» выключен, остальное вернулось как было"),
-            None => "Поиск завершён: все моды вернулись как были".to_string(),
+            Some(c) => tr!("Поиск завершён: «{0}» выключен, остальное вернулось как было", c),
+            None => tr!("Поиск завершён: все моды вернулись как были").to_string(),
         };
         self.toast(&text, 1);
     }
@@ -496,23 +489,23 @@ impl App {
             self.config.profile_mut().extra.insert("launches".into(), history);
             self.save_config();
             if let Some(load) = run.load {
-                self.log(&format!("Игра загрузилась за {load} с"));
+                self.log(&tr!("Игра загрузилась за {0} с", load));
             }
         }
         if !state.crashed {
             return;
         }
-        self.log(&format!("Игра завершилась с ошибкой: {}", state.reason));
+        self.log(&tr!("Игра завершилась с ошибкой: {0}", state.reason));
         let file = state.crash_file.clone();
         if self.bisect_session().is_some() {
-            self.toast("Игра вылетела — ответьте «Проблема осталась» в поиске проблемного мода", 2);
+            self.toast(tr!("Игра вылетела — ответьте «Проблема осталась» в поиске проблемного мода"), 2);
             return;
         }
         if self.config.setting_bool("auto_crash_analysis", true) {
-            self.toast("Игра вылетела — открываю разбор", 2);
+            self.toast(tr!("Игра вылетела — открываю разбор"), 2);
             self.crash_open(file);
         } else {
-            self.toast_with("Игра вылетела", 2, "Разобрать", 15, move |app| app.crash_open(file));
+            self.toast_with(tr!("Игра вылетела"), 2, tr!("Разобрать"), 15, move |app| app.crash_open(file));
         }
         self.suggest_rollback_after_crash();
     }
@@ -524,11 +517,7 @@ impl App {
         let operations = transaction::list(&mods);
         let Some(stored) = game::suspect_operation(&runs, &operations).cloned() else { return };
         let when = stored.manifest.created.replace('T', " ");
-        let text = format!(
-            "До изменения модов {} игра запускалась, а после — вылетает ({}). Откатить это изменение?",
-            when.get(..16).unwrap_or(&when),
-            game::changed_mods(&stored, 4)
-        );
-        self.toast_with(&text, 2, "Откатить", 30, move |app| app.confirm_rollback(mods, stored));
+        let text = tr!("До изменения модов {0} игра запускалась, а после — вылетает ({1}). Откатить это изменение?", when.get(..16).unwrap_or(&when), game::changed_mods(&stored, 4));
+        self.toast_with(&text, 2, tr!("Откатить"), 30, move |app| app.confirm_rollback(mods, stored));
     }
 }

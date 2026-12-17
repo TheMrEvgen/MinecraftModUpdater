@@ -108,9 +108,9 @@ pub fn plan_repair(plan: &PackPlan, game_dir: &Path, progress: Progress, cancell
     let mut repair = RepairPlan { checked: plan.files.len(), ..Default::default() };
     for (i, item) in plan.files.iter().enumerate() {
         if cancelled.load(Ordering::Relaxed) {
-            bail!("отменено");
+            bail!(tr!("отменено"));
         }
-        progress(i, plan.files.len(), &format!("Проверяем {}", item.name));
+        progress(i, plan.files.len(), &tr!("Проверяем {0}", item.name));
         let current = on_disk(game_dir, &item.path);
         let substitute = substitutes[item.path.as_str()].as_str();
         if current.is_none() && substitute.is_some_and(|s| on_disk(game_dir, s).is_some()) {
@@ -128,7 +128,7 @@ pub fn plan_repair(plan: &PackPlan, game_dir: &Path, progress: Progress, cancell
     }
     repair.overrides = override_map(plan).into_keys().filter(|r| !abs(game_dir, r).is_file()).collect();
     repair.prism_cfg = modpack::missing_prism_cfg(game_dir);
-    progress(plan.files.len(), plan.files.len(), "Проверка закончена");
+    progress(plan.files.len(), plan.files.len(), tr!("Проверка закончена"));
     Ok(repair)
 }
 
@@ -167,7 +167,7 @@ pub fn apply_repair(
         result?;
     }
     if !repair.overrides.is_empty() {
-        progress(download.len(), download.len(), "Возвращаем настройки сборки…");
+        progress(download.len(), download.len(), tr!("Возвращаем настройки сборки…"));
         let members = override_map(plan);
         for relative in &repair.overrides {
             let Some(member) = members.get(relative) else { continue };
@@ -229,7 +229,7 @@ pub fn plan_update(state: &Value, plan: &PackPlan, game_dir: &Path) -> Result<Up
     let substitutes = &state["substitutes"];
     update.remove.extend(gone.iter().filter_map(|p| substitutes[p.as_str()].as_str()).filter_map(|s| on_disk(game_dir, s)));
     let known = &state["overrides"];
-    let mut zip = zip::ZipArchive::new(File::open(&plan.archive).context("не открывается архив сборки")?)?;
+    let mut zip = zip::ZipArchive::new(File::open(&plan.archive).context(tr!("не открывается архив сборки"))?)?;
     for (relative, member) in override_map(plan) {
         let path = abs(game_dir, &relative);
         if !path.is_file() {
@@ -305,7 +305,7 @@ pub fn describe_update(update: &UpdatePlan) -> UpdateSummary {
             let (_, _, old) = removed.remove(i);
             summary.updated.push((base(&old), base(&item.path)));
         } else if update.replaced.contains(&item.path) {
-            summary.updated.push((base(&item.path), format!("{} (файл изменился)", base(&item.path))));
+            summary.updated.push((base(&item.path), tr!("{0} (файл изменился)", base(&item.path))));
         } else {
             summary.added.push(base(&item.path));
         }
@@ -361,7 +361,7 @@ pub fn apply_update(
         let failed = download_to(agent, &jobs, progress, cancelled)?;
         if !failed.is_empty() {
             let list: Vec<String> = failed.iter().take(12).map(|(p, e)| format!("{p}: {e}")).collect();
-            bail!("не скачались файлы:\n{}", list.join("\n"));
+            bail!(tr!("не скачались файлы:\n{0}", list.join("\n")));
         }
         // Версия в лаунчере — до файлов: справочник Prism может быть недоступен, тогда сборку не трогаем
         let instance = game_dir.parent().filter(|p| p.join("mmc-pack.json").is_file()).map(Path::to_path_buf);
@@ -371,7 +371,7 @@ pub fn apply_update(
             (Some(_), true) => Some(json!({"components": prism_components(agent, plan)?, "formatVersion": 1})),
             _ => None,
         };
-        progress(jobs.len(), jobs.len(), "Обновляем файлы сборки…");
+        progress(jobs.len(), jobs.len(), tr!("Обновляем файлы сборки…"));
         for (item, part) in &jobs {
             put(&mut journal, game_dir, &item.path, &fs::read(part)?)?;
             let _ = fs::remove_file(part);
@@ -419,7 +419,7 @@ fn move_aside(journal: &mut Journal, game_dir: &Path, relative: &str) -> Result<
 }
 
 fn put(journal: &mut Journal, game_dir: &Path, relative: &str, data: &[u8]) -> Result<()> {
-    safe_relative(relative).context("путь за пределами папки игры")?;
+    safe_relative(relative).context(tr!("путь за пределами папки игры"))?;
     let mut relative = relative.to_string();
     if let Some(current) = on_disk(game_dir, &relative) {
         move_aside(journal, game_dir, &current)?;

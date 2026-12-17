@@ -45,7 +45,7 @@ pub fn transactions_root(mods_dir: &Path) -> PathBuf {
 pub fn safe_file_name(name: &str) -> Result<String> {
     let base = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
     if base.is_empty() || base == "." || base == ".." || base.chars().any(|c| c < ' ' || r#"<>:"|?*"#.contains(c)) {
-        bail!("недопустимое имя файла: {name:?}");
+        bail!(tr!("недопустимое имя файла: {0}", format!("{:?}", name)));
     }
     Ok(base.to_string())
 }
@@ -99,7 +99,7 @@ impl Transaction {
 
     fn ensure_dir(&mut self) -> Result<()> {
         if !self.created_dir {
-            self.dir = make_unique_dir(&self.dir).context("не создаётся папка бэкапа")?;
+            self.dir = make_unique_dir(&self.dir).context(tr!("не создаётся папка бэкапа"))?;
             self.created_dir = true;
         }
         Ok(())
@@ -115,7 +115,7 @@ impl Transaction {
     /// Переносит файл из mods в бэкап операции. Возвращает путь копии.
     pub fn backup_file(&mut self, path: &Path) -> Result<PathBuf> {
         self.ensure_dir()?;
-        let name = path.file_name().context("путь без имени файла")?.to_string_lossy().into_owned();
+        let name = path.file_name().context(tr!("путь без имени файла"))?.to_string_lossy().into_owned();
         let mut backup_name = name.clone();
         let mut counter = 1;
         while self.dir.join(&backup_name).exists() {
@@ -123,7 +123,7 @@ impl Transaction {
             counter += 1;
         }
         let backup_path = self.dir.join(&backup_name);
-        fs::rename(path, &backup_path).with_context(|| format!("не переносится в бэкап: {name}"))?;
+        fs::rename(path, &backup_path).with_context(|| tr!("не переносится в бэкап: {0}", name))?;
         self.manifest.backed_up.push(BackedUp { name, backup: backup_name });
         self.save()?;
         Ok(backup_path)
@@ -185,7 +185,7 @@ pub fn rollback(mods_dir: &Path, stored: &Stored) -> Vec<String> {
         };
         if path.exists() {
             if let Err(e) = fs::remove_file(&path) {
-                errors.push(format!("Не удалось удалить {name}: {e}"));
+                errors.push(tr!("Не удалось удалить {0}: {1}", name, e));
             }
         }
     }
@@ -193,11 +193,11 @@ pub fn rollback(mods_dir: &Path, stored: &Stored) -> Vec<String> {
         let source = stored.dir.join(&entry.backup);
         let target = mods_dir.join(&entry.name);
         if !source.exists() {
-            errors.push(format!("Бэкап {} не найден", entry.backup));
+            errors.push(tr!("Бэкап {0} не найден", entry.backup));
         } else if target.exists() {
-            errors.push(format!("Файл {} уже существует в папке mods, восстановление пропущено", entry.name));
+            errors.push(tr!("Файл {0} уже существует в папке mods, восстановление пропущено", entry.name));
         } else if let Err(e) = fs::rename(&source, &target) {
-            errors.push(format!("Не удалось восстановить {}: {e}", entry.name));
+            errors.push(tr!("Не удалось восстановить {0}: {1}", entry.name, e));
         }
     }
     if errors.is_empty() {
@@ -209,7 +209,7 @@ pub fn rollback(mods_dir: &Path, stored: &Stored) -> Vec<String> {
         if let Err(e) = serde_json::to_vec_pretty(&manifest).map_err(io::Error::from)
             .and_then(|raw| fs::write(stored.dir.join(MANIFEST_NAME), raw))
         {
-            errors.push(format!("Не удалось обновить журнал операции: {e}"));
+            errors.push(tr!("Не удалось обновить журнал операции: {0}", e));
         }
     }
     errors

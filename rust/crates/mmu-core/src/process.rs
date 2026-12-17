@@ -89,10 +89,7 @@ pub fn to_recycle_bin(path: &Path) -> Result<()> {
         // SAFETY: строка `from` живёт до конца вызова и оканчивается двумя нулями, как требует SHFileOperationW.
         let code = unsafe { SHFileOperationW(&mut op) };
         if code != 0 || op.aborted != 0 || path.exists() {
-            bail!(
-                "Не удалось удалить {} (код {code}) — возможно, файлы открыты в игре или лаунчере.",
-                path.display()
-            );
+            bail!(tr!("Не удалось удалить {0} (код {1}) — возможно, файлы открыты в игре или лаунчере.", path.display(), code));
         }
         Ok(())
     }

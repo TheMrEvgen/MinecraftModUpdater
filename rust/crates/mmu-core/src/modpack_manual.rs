@@ -244,7 +244,7 @@ pub fn match_downloads(items: &[&PackFile], folder: &Path, since: SystemTime) ->
 /// Кладёт скачанный файл в сборку (копией — в «Загрузках» он остаётся). Выключенный мод остаётся выключенным.
 pub fn place(item: &PackFile, source: &Path, game_dir: &Path) -> Result<PathBuf> {
     let relative = on_disk(game_dir, &item.path).unwrap_or_else(|| item.path.clone());
-    let Some(rel) = safe_relative(&relative) else { bail!("недопустимый путь {relative}") };
+    let Some(rel) = safe_relative(&relative) else { bail!(tr!("недопустимый путь {0}", relative)) };
     let dest = game_dir.join(rel);
     if let Some(dir) = dest.parent() {
         fs::create_dir_all(dir)?;
@@ -294,7 +294,7 @@ pub fn record_substitute(game_dir: &Path, path: &str, relative: &str) -> Result<
 pub fn download_similar(agent: &ureq::Agent, item: &PackFile, sub: &Substitute, game_dir: &Path) -> Result<String> {
     let folder = item.path.rsplit_once('/').map(|(f, _)| f).unwrap_or("");
     let relative = if folder.is_empty() { sub.filename.clone() } else { format!("{folder}/{}", sub.filename) };
-    let Some(rel) = safe_relative(&relative) else { bail!("недопустимое имя файла {}", sub.filename) };
+    let Some(rel) = safe_relative(&relative) else { bail!(tr!("недопустимое имя файла {0}", sub.filename)) };
     let dest = game_dir.join(rel);
     if let Some(dir) = dest.parent() {
         fs::create_dir_all(dir)?;

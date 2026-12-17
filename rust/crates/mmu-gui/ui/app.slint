@@ -68,7 +68,7 @@ component Sidebar inherits Rectangle {
             if !root.collapsed: VerticalLayout {
                 alignment: center;
                 Text { text: "Mod Updater"; color: Theme.text; font-size: 17px; font-weight: 700; }
-                Text { text: "ВЕРСИЯ " + root.version.to-uppercase(); color: Theme.text-faint; font-size: 10.5px; font-weight: 600; }
+                Text { text: @tr("ВЕРСИЯ ") + root.version.to-uppercase(); color: Theme.text-faint; font-size: 10.5px; font-weight: 600; }
             }
             if !root.collapsed: Rectangle { horizontal-stretch: 1; }
             Rectangle {
@@ -88,7 +88,7 @@ component Sidebar inherits Rectangle {
         Rectangle { height: 16px; }
         if !root.collapsed: HorizontalLayout {
             padding-left: 6px;
-            SectionTitle { text: "СБОРКИ"; vertical-alignment: center; horizontal-stretch: 1; }
+            SectionTitle { text: @tr("СБОРКИ"); vertical-alignment: center; horizontal-stretch: 1; }
             Rectangle {
                 width: 26px;
                 height: 26px;
@@ -111,17 +111,17 @@ component Sidebar inherits Rectangle {
                     background: i == root.current ? Theme.accent.transparentize(90%) : pt.has-hover ? Theme.surface2 : transparent;
                     ContextMenuArea {
                         Menu {
-                            MenuItem { title: "Изменить…"; activated => { root.profile-menu(i, "edit"); } }
-                            MenuItem { title: "Открыть папку"; activated => { root.profile-menu(i, "folder"); } }
-                            MenuItem { title: "Играть"; activated => { root.profile-menu(i, "play"); } }
+                            MenuItem { title: @tr("Изменить…"); activated => { root.profile-menu(i, "edit"); } }
+                            MenuItem { title: @tr("Открыть папку"); activated => { root.profile-menu(i, "folder"); } }
+                            MenuItem { title: @tr("Играть"); activated => { root.profile-menu(i, "play"); } }
                             MenuSeparator { }
-                            MenuItem { title: "Обновить сборку…"; enabled: p.modpack; activated => { root.profile-menu(i, "modpack-update"); } }
-                            MenuItem { title: "Проверить сборку…"; enabled: p.modpack; activated => { root.profile-menu(i, "modpack-check"); } }
-                            MenuItem { title: "Сервер из сборки…"; enabled: p.modpack; activated => { root.profile-menu(i, "modpack-server"); } }
-                            MenuItem { title: "Перенести в другой лаунчер…"; activated => { root.profile-menu(i, "transfer"); } }
+                            MenuItem { title: @tr("Обновить сборку…"); enabled: p.modpack; activated => { root.profile-menu(i, "modpack-update"); } }
+                            MenuItem { title: @tr("Проверить сборку…"); enabled: p.modpack; activated => { root.profile-menu(i, "modpack-check"); } }
+                            MenuItem { title: @tr("Сервер из сборки…"); enabled: p.modpack; activated => { root.profile-menu(i, "modpack-server"); } }
+                            MenuItem { title: @tr("Перенести в другой лаунчер…"); activated => { root.profile-menu(i, "transfer"); } }
                             MenuSeparator { }
-                            MenuItem { title: "Удалить из списка"; activated => { root.profile-menu(i, "remove"); } }
-                            MenuItem { title: "Удалить сборку с диска…"; activated => { root.profile-menu(i, "delete-files"); } }
+                            MenuItem { title: @tr("Удалить из списка"); activated => { root.profile-menu(i, "remove"); } }
+                            MenuItem { title: @tr("Удалить сборку с диска…"); activated => { root.profile-menu(i, "delete-files"); } }
                         }
                         pt := TouchArea { mouse-cursor: pointer; clicked => { root.profile-chosen(i); } }
                         HorizontalLayout {
@@ -149,12 +149,12 @@ component Sidebar inherits Rectangle {
             }
         }
 
-        NavItem { text: "Моды"; icon: @image-url("icons/package.svg"); active: root.page == 0; collapsed: root.collapsed; clicked => { root.page-chosen(0); } }
-        NavItem { text: "Каталог"; icon: @image-url("icons/compass.svg"); active: root.page == 1; collapsed: root.collapsed; clicked => { root.page-chosen(1); } }
-        NavItem { text: "История"; icon: @image-url("icons/history.svg"); active: root.page == 2; collapsed: root.collapsed; clicked => { root.page-chosen(2); } }
-        NavItem { text: "Статистика"; icon: @image-url("icons/bar_chart.svg"); active: root.page == 3; collapsed: root.collapsed; clicked => { root.page-chosen(3); } }
-        NavItem { text: "Журнал"; icon: @image-url("icons/terminal.svg"); active: root.page == 4; collapsed: root.collapsed; clicked => { root.page-chosen(4); } }
-        NavItem { text: "Настройки"; icon: @image-url("icons/settings.svg"); active: root.page == 5; collapsed: root.collapsed; clicked => { root.page-chosen(5); } }
+        NavItem { text: @tr("Моды"); icon: @image-url("icons/package.svg"); active: root.page == 0; collapsed: root.collapsed; clicked => { root.page-chosen(0); } }
+        NavItem { text: @tr("Каталог"); icon: @image-url("icons/compass.svg"); active: root.page == 1; collapsed: root.collapsed; clicked => { root.page-chosen(1); } }
+        NavItem { text: @tr("История"); icon: @image-url("icons/history.svg"); active: root.page == 2; collapsed: root.collapsed; clicked => { root.page-chosen(2); } }
+        NavItem { text: @tr("Статистика"); icon: @image-url("icons/bar_chart.svg"); active: root.page == 3; collapsed: root.collapsed; clicked => { root.page-chosen(3); } }
+        NavItem { text: @tr("Журнал"); icon: @image-url("icons/terminal.svg"); active: root.page == 4; collapsed: root.collapsed; clicked => { root.page-chosen(4); } }
+        NavItem { text: @tr("Настройки"); icon: @image-url("icons/settings.svg"); active: root.page == 5; collapsed: root.collapsed; clicked => { root.page-chosen(5); } }
     }
 }
 
@@ -179,19 +179,19 @@ component HistoryPage inherits Rectangle {
         spacing: 14px;
         HorizontalLayout {
             spacing: 8px;
-            PageTitle { text: "История"; horizontal-stretch: 1; }
-            Btn { kind: root.tab == 0 ? 1 : 0; text: "Операции"; clicked => { root.tab = 0; } }
-            Btn { kind: root.tab == 1 ? 1 : 0; has-icon: true; icon: @image-url("icons/camera.svg"); text: "Снимки"; clicked => { root.tab = 1; } }
-            Btn { has-icon: true; icon: @image-url("icons/refresh.svg"); text: "Обновить"; clicked => { root.refresh(); } }
+            PageTitle { text: @tr("История"); horizontal-stretch: 1; }
+            Btn { kind: root.tab == 0 ? 1 : 0; text: @tr("Операции"); clicked => { root.tab = 0; } }
+            Btn { kind: root.tab == 1 ? 1 : 0; has-icon: true; icon: @image-url("icons/camera.svg"); text: @tr("Снимки"); clicked => { root.tab = 1; } }
+            Btn { has-icon: true; icon: @image-url("icons/refresh.svg"); text: @tr("Обновить"); clicked => { root.refresh(); } }
         }
         if root.tab == 1: HorizontalLayout {
             spacing: 10px;
-            Text { text: "Снимок — копия всех файлов папки " + root.folder + " (жёсткими ссылками: почти не занимает места). К нему можно вернуться целиком, а само возвращение — откатить."; color: Theme.text-muted; wrap: word-wrap; horizontal-stretch: 1; }
-            Btn { kind: 1; has-icon: true; icon: @image-url("icons/camera.svg"); text: "Создать снимок"; clicked => { root.snapshot("create", -1); } }
+            Text { text: @tr("Снимок — копия всех файлов папки ") + root.folder + @tr(" (жёсткими ссылками: почти не занимает места). К нему можно вернуться целиком, а само возвращение — откатить."); color: Theme.text-muted; wrap: word-wrap; horizontal-stretch: 1; }
+            Btn { kind: 1; has-icon: true; icon: @image-url("icons/camera.svg"); text: @tr("Создать снимок"); clicked => { root.snapshot("create", -1); } }
         }
         if root.tab == 1: Card {
             vertical-stretch: 1;
-            if root.snapshots.length == 0: Text { text: "Снимков пока нет. Программа сама делает их перед обновлением всех модов."; color: Theme.text-muted; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
+            if root.snapshots.length == 0: Text { text: @tr("Снимков пока нет. Программа сама делает их перед обновлением всех модов."); color: Theme.text-muted; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; }
             if root.snapshots.length > 0: ListView {
                 for item[i] in root.snapshots: Rectangle {
                     height: 64px;
@@ -206,17 +206,17 @@ component HistoryPage inherits Rectangle {
                             Text { text: item.title; color: Theme.text; font-weight: 600; }
                             Text { text: item.subtitle; color: Theme.text-muted; font-size: 12.5px; overflow: elide; }
                         }
-                        Btn { y: 14px; has-icon: true; icon: @image-url("icons/undo.svg"); text: "Вернуться"; clicked => { root.snapshot("restore", i); } }
+                        Btn { y: 14px; has-icon: true; icon: @image-url("icons/undo.svg"); text: @tr("Вернуться"); clicked => { root.snapshot("restore", i); } }
                         Btn { y: 14px; kind: 3; has-icon: true; icon: @image-url("icons/trash.svg"); text: ""; clicked => { root.snapshot("delete", i); } }
                     }
                     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
                 }
             }
         }
-        if root.tab == 0: Text { text: "Операции с папкой " + root.folder + ". Каждую можно откатить: поставленные файлы удалятся, старые вернутся из бэкапа."; color: Theme.text-muted; wrap: word-wrap; }
+        if root.tab == 0: Text { text: @tr("Операции с папкой ") + root.folder + @tr(". Каждую можно откатить: поставленные файлы удалятся, старые вернутся из бэкапа."); color: Theme.text-muted; wrap: word-wrap; }
         if root.tab == 0: Card {
             vertical-stretch: 1;
-            if root.items.length == 0: Text { text: "Изменений пока не было"; color: Theme.text-muted; horizontal-alignment: center; vertical-alignment: center; }
+            if root.items.length == 0: Text { text: @tr("Изменений пока не было"); color: Theme.text-muted; horizontal-alignment: center; vertical-alignment: center; }
             if root.items.length > 0: ListView {
                 for item[i] in root.items: Rectangle {
                     height: 64px;
@@ -231,7 +231,7 @@ component HistoryPage inherits Rectangle {
                             Text { text: item.title; color: Theme.text; font-weight: 600; }
                             Text { text: item.subtitle; color: Theme.text-muted; font-size: 12.5px; overflow: elide; }
                         }
-                        Btn { y: 14px; has-icon: true; icon: @image-url("icons/undo.svg"); text: "Откатить"; clicked => { root.rollback(i); } }
+                        Btn { y: 14px; has-icon: true; icon: @image-url("icons/undo.svg"); text: @tr("Откатить"); clicked => { root.rollback(i); } }
                     }
                     Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
                 }
@@ -251,9 +251,9 @@ component LogPage inherits Rectangle {
         spacing: 14px;
         HorizontalLayout {
             spacing: 8px;
-            PageTitle { text: "Журнал"; horizontal-stretch: 1; }
-            Btn { has-icon: true; icon: @image-url("icons/copy.svg"); text: "Копировать"; clicked => { root.copy(); } }
-            Btn { has-icon: true; icon: @image-url("icons/folder.svg"); text: "Папка программы"; clicked => { root.open-folder(); } }
+            PageTitle { text: @tr("Журнал"); horizontal-stretch: 1; }
+            Btn { has-icon: true; icon: @image-url("icons/copy.svg"); text: @tr("Копировать"); clicked => { root.copy(); } }
+            Btn { has-icon: true; icon: @image-url("icons/folder.svg"); text: @tr("Папка программы"); clicked => { root.open-folder(); } }
         }
         Card {
             vertical-stretch: 1;
@@ -276,6 +276,7 @@ component SettingRow inherits Rectangle {
     in property <string> title;
     in property <string> hint;
     in-out property <bool> checked;
+    in property <bool> enabled: true;
     callback toggled(bool);
     min-height: 56px;
     HorizontalLayout {
@@ -286,7 +287,7 @@ component SettingRow inherits Rectangle {
             Text { text: root.title; color: Theme.text; }
             if root.hint != "": Text { text: root.hint; color: Theme.text-muted; font-size: 12.5px; wrap: word-wrap; }
         }
-        Switch { checked <=> root.checked; toggled => { root.toggled(self.checked); } }
+        Switch { enabled: root.enabled; checked <=> root.checked; toggled => { root.toggled(self.checked); } }
     }
 }
 
@@ -309,6 +310,24 @@ component SettingsPage inherits Rectangle {
     callback parallel-chosen(int);
     callback open-data-dir();
     callback open-url(string);
+    in-out property <int> language-index;
+    in property <[string]> languages;
+    in-out property <int> scale-index;
+    in-out property <int> accent-index;
+    in property <[color]> accent-colors;
+    in-out property <bool> close-to-tray;
+    in-out property <bool> autostart;
+    in property <bool> tray-available;
+    in-out property <bool> background-check;
+    in-out property <int> background-interval-index;
+    in property <string> background-text;
+    in property <bool> background-busy;
+    callback language-chosen(int);
+    callback scale-chosen(int);
+    callback accent-chosen(int);
+    callback autostart-toggled(bool);
+    callback background-interval-chosen(int);
+    callback background-check-now();
     background: Theme.bg;
     ScrollView {
         VerticalLayout {
@@ -316,21 +335,71 @@ component SettingsPage inherits Rectangle {
             padding-top: 20px;
             spacing: 16px;
             alignment: start;
-            PageTitle { text: "Настройки"; }
+            PageTitle { text: @tr("Настройки"); }
 
             Card {
                 VerticalLayout {
                     padding: 18px;
                     spacing: 6px;
-                    SectionTitle { text: "ОФОРМЛЕНИЕ"; }
+                    SectionTitle { text: @tr("ОФОРМЛЕНИЕ"); }
                     HorizontalLayout {
                         min-height: 52px;
-                        Text { text: "Тема"; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                        Text { text: @tr("Тема"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
                         ComboBox {
                             width: 220px;
-                            model: ["Как в системе", "Тёмная", "Светлая"];
+                            model: [@tr("Как в системе"), @tr("Тёмная"), @tr("Светлая")];
                             current-index <=> root.theme-index;
                             selected => { root.theme-chosen(self.current-index); }
+                        }
+                    }
+                    HorizontalLayout {
+                        min-height: 52px;
+                        spacing: 8px;
+                        Text { text: @tr("Акцентный цвет"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                        for c[i] in root.accent-colors: Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            width: 26px;
+                            height: 26px;
+                            border-radius: 13px;
+                            background: c;
+                            border-width: i == root.accent-index ? 3px : (swatch.has-hover ? 2px : 0px);
+                            border-color: Theme.text;
+                            swatch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.accent-index = i; root.accent-chosen(i); }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        min-height: 52px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: @tr("Масштаб интерфейса"); color: Theme.text; }
+                            Text { text: @tr("применится после перезапуска"); color: Theme.text-muted; font-size: 12.5px; }
+                        }
+                        ComboBox {
+                            width: 220px;
+                            model: ["90%", "100%", "110%", "125%", "150%"];
+                            current-index <=> root.scale-index;
+                            selected => { root.scale-chosen(self.current-index); }
+                        }
+                    }
+                    HorizontalLayout {
+                        min-height: 52px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: "Язык / Language"; color: Theme.text; }
+                            Text { text: @tr("применится после перезапуска"); color: Theme.text-muted; font-size: 12.5px; }
+                        }
+                        ComboBox {
+                            width: 220px;
+                            model: root.languages;
+                            current-index <=> root.language-index;
+                            selected => { root.language-chosen(self.current-index); }
                         }
                     }
                 }
@@ -340,35 +409,77 @@ component SettingsPage inherits Rectangle {
                 VerticalLayout {
                     padding: 18px;
                     spacing: 2px;
-                    SectionTitle { text: "ПРОВЕРКА И СПИСОК"; }
+                    SectionTitle { text: @tr("РАБОТА В ФОНЕ"); }
                     SettingRow {
-                        title: "Проверять обновления при открытии сборки";
+                        title: @tr("При закрытии окна оставаться в трее");
+                        hint: root.tray-available ? @tr("Программа продолжит проверять обновления, а выйти можно из меню значка возле часов.") : @tr("Значок в трее недоступен");
+                        enabled: root.tray-available;
+                        checked <=> root.close-to-tray;
+                        toggled(v) => { root.setting-toggled("close_to_tray", v); }
+                    }
+                    SettingRow {
+                        title: @tr("Запускать вместе с Windows (сразу в трей)");
+                        checked <=> root.autostart;
+                        toggled(v) => { root.autostart-toggled(v); }
+                    }
+                    HorizontalLayout {
+                        min-height: 52px;
+                        spacing: 14px;
+                        Text { text: @tr("Проверять обновления модов во всех сборках"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                        VerticalLayout {
+                            alignment: center;
+                            ComboBox {
+                                width: 150px;
+                                enabled: root.background-check;
+                                model: [@tr("каждый час"), @tr("каждые 3 ч"), @tr("каждые 6 ч"), @tr("каждые 12 ч"), @tr("раз в сутки")];
+                                current-index <=> root.background-interval-index;
+                                selected => { root.background-interval-chosen(self.current-index); }
+                            }
+                        }
+                        Switch { checked <=> root.background-check; toggled => { root.setting-toggled("background_check", self.checked); } }
+                    }
+                    HorizontalLayout {
+                        min-height: 44px;
+                        spacing: 8px;
+                        Text { text: root.background-text; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; font-size: 13px; }
+                        Btn { y: 6px; has-icon: true; icon: @image-url("icons/refresh.svg"); text: @tr("Проверить сейчас"); enabled: !root.background-busy; clicked => { root.background-check-now(); } }
+                    }
+                }
+            }
+
+            Card {
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 2px;
+                    SectionTitle { text: @tr("ПРОВЕРКА И СПИСОК"); }
+                    SettingRow {
+                        title: @tr("Проверять обновления при открытии сборки");
                         checked <=> root.auto-check;
                         toggled(v) => { root.setting-toggled("auto_check", v); }
                     }
                     SettingRow {
-                        title: "Заголовки групп в списке";
-                        hint: "«Обновления», «Актуальные»… при сортировке «Сначала важное»";
+                        title: @tr("Заголовки групп в списке");
+                        hint: @tr("«Обновления», «Актуальные»… при сортировке «Сначала важное»");
                         checked <=> root.group-by-status;
                         toggled(v) => { root.setting-toggled("group_by_status", v); }
                     }
                     SettingRow {
-                        title: "В дереве сразу раскрывать зависимости";
-                        hint: "Вид «Дерево» над списком модов";
+                        title: @tr("В дереве сразу раскрывать зависимости");
+                        hint: @tr("Вид «Дерево» над списком модов");
                         checked <=> root.expand-deps;
                         toggled(v) => { root.setting-toggled("expand_dependencies", v); }
                     }
                     SettingRow {
-                        title: "Открывать панель мода при выборе строки";
+                        title: @tr("Открывать панель мода при выборе строки");
                         checked <=> root.details-on-select;
                         toggled(v) => { root.setting-toggled("details_on_select", v); }
                     }
                     HorizontalLayout {
                         min-height: 52px;
-                        Text { text: "Скачивать одновременно"; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                        Text { text: @tr("Скачивать одновременно"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
                         ComboBox {
                             width: 220px;
-                            model: ["1 файл", "2 файла", "3 файла", "4 файла", "6 файлов", "8 файлов"];
+                            model: [@tr("1 файл"), @tr("2 файла"), @tr("3 файла"), @tr("4 файла"), @tr("6 файлов"), @tr("8 файлов")];
                             current-index <=> root.parallel-index;
                             selected => { root.parallel-chosen(self.current-index); }
                         }
@@ -380,10 +491,10 @@ component SettingsPage inherits Rectangle {
                 VerticalLayout {
                     padding: 18px;
                     spacing: 6px;
-                    SectionTitle { text: "ОБНОВЛЕНИЕ ПРОГРАММЫ"; }
+                    SectionTitle { text: @tr("ОБНОВЛЕНИЕ ПРОГРАММЫ"); }
                     SettingRow {
-                        title: "Проверять обновления программы";
-                        hint: "Раз в 12 часов, при запуске";
+                        title: @tr("Проверять обновления программы");
+                        hint: @tr("Раз в 12 часов, при запуске");
                         checked <=> root.app-update-check;
                         toggled(v) => { root.setting-toggled("app_update_check", v); }
                     }
@@ -391,8 +502,8 @@ component SettingsPage inherits Rectangle {
                         min-height: 44px;
                         spacing: 8px;
                         Text { text: root.app-update-text; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; font-size: 13px; }
-                        if root.app-update-available: Btn { y: 6px; kind: 1; text: "Обновить"; enabled: !root.app-update-busy; clicked => { root.app-update-run(true); } }
-                        Btn { y: 6px; text: "Проверить"; enabled: !root.app-update-busy; clicked => { root.app-update-run(false); } }
+                        if root.app-update-available: Btn { y: 6px; kind: 1; text: @tr("Обновить"); enabled: !root.app-update-busy; clicked => { root.app-update-run(true); } }
+                        Btn { y: 6px; text: @tr("Проверить"); enabled: !root.app-update-busy; clicked => { root.app-update-run(false); } }
                     }
                 }
             }
@@ -401,10 +512,10 @@ component SettingsPage inherits Rectangle {
                 VerticalLayout {
                     padding: 18px;
                     spacing: 10px;
-                    SectionTitle { text: "О ПРОГРАММЕ"; }
-                    Text { text: "Minecraft Mod Updater " + root.version + " — Rust-версия (alpha)"; color: Theme.text; }
+                    SectionTitle { text: @tr("О ПРОГРАММЕ"); }
+                    Text { text: "Minecraft Mod Updater " + root.version + @tr(" — Rust-версия (alpha)"); color: Theme.text; }
                     Text {
-                        text: "Настройки alpha хранятся отдельно от основной версии: " + root.data-dir + ". При первом запуске в них скопированы сборки и настройки Python-версии.";
+                        text: @tr("Настройки alpha хранятся отдельно от основной версии: ") + root.data-dir + @tr(". При первом запуске в них скопированы сборки и настройки Python-версии.");
                         color: Theme.text-muted;
                         wrap: word-wrap;
                         font-size: 13px;
@@ -412,8 +523,8 @@ component SettingsPage inherits Rectangle {
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
-                        Btn { has-icon: true; icon: @image-url("icons/folder.svg"); text: "Папка данных"; clicked => { root.open-data-dir(); } }
-                        Btn { has-icon: true; icon: @image-url("icons/globe.svg"); text: "Страница на GitHub"; clicked => { root.open-url("https://github.com/TheMrEvgen/MinecraftModUpdater"); } }
+                        Btn { has-icon: true; icon: @image-url("icons/folder.svg"); text: @tr("Папка данных"); clicked => { root.open-data-dir(); } }
+                        Btn { has-icon: true; icon: @image-url("icons/globe.svg"); text: @tr("Страница на GitHub"); clicked => { root.open-url("https://github.com/TheMrEvgen/MinecraftModUpdater"); } }
                     }
                 }
             }
@@ -448,49 +559,49 @@ component ProfileDialog inherits Overlay {
         layout := VerticalLayout {
             padding: 22px;
             spacing: 12px;
-            Text { text: root.editing ? "Сборка" : "Новая сборка"; color: Theme.text; font-size: 20px; font-weight: 700; }
+            Text { text: root.editing ? @tr("Сборка") : @tr("Новая сборка"); color: Theme.text; font-size: 20px; font-weight: 700; }
             if !root.editing && root.instances.length > 0: VerticalLayout {
                 spacing: 6px;
-                Text { text: "Взять из Prism Launcher"; color: Theme.text-muted; font-size: 13px; }
+                Text { text: @tr("Взять из Prism Launcher"); color: Theme.text-muted; font-size: 13px; }
                 ComboBox { model: root.instances; current-index: -1; selected => { root.instance-chosen(self.current-index); } }
             }
-            Text { text: "Название"; color: Theme.text-muted; font-size: 13px; }
-            name := Field { text: root.form.name; placeholder: "Например, Выживание 1.21"; }
-            Text { text: "Папка игры (в ней mods)"; color: Theme.text-muted; font-size: 13px; }
+            Text { text: @tr("Название"); color: Theme.text-muted; font-size: 13px; }
+            name := Field { text: root.form.name; placeholder: @tr("Например, Выживание 1.21"); }
+            Text { text: @tr("Папка игры (в ней mods)"); color: Theme.text-muted; font-size: 13px; }
             HorizontalLayout {
                 spacing: 8px;
-                path := Field { horizontal-stretch: 1; text: root.form.path; placeholder: "Папка игры или экземпляра Prism"; accepted => { root.form.path = self.text; root.detect(); } }
-                Btn { text: "Обзор…"; clicked => { root.form.path = path.text; root.browse(); } }
-                Btn { text: "Определить"; clicked => { root.form.path = path.text; root.detect(); } }
+                path := Field { horizontal-stretch: 1; text: root.form.path; placeholder: @tr("Папка игры или экземпляра Prism"); accepted => { root.form.path = self.text; root.detect(); } }
+                Btn { text: @tr("Обзор…"); clicked => { root.form.path = path.text; root.browse(); } }
+                Btn { text: @tr("Определить"); clicked => { root.form.path = path.text; root.detect(); } }
             }
             HorizontalLayout {
                 spacing: 10px;
                 VerticalLayout {
                     spacing: 6px;
-                    Text { text: "Версия игры"; color: Theme.text-muted; font-size: 13px; }
+                    Text { text: @tr("Версия игры"); color: Theme.text-muted; font-size: 13px; }
                     game := Field { text: root.form.game-version; placeholder: "1.21.11"; }
                 }
                 VerticalLayout {
                     spacing: 6px;
-                    Text { text: "Загрузчик"; color: Theme.text-muted; font-size: 13px; }
+                    Text { text: @tr("Загрузчик"); color: Theme.text-muted; font-size: 13px; }
                     loader := ComboBox { model: ["Fabric", "Quilt", "Forge", "NeoForge"]; current-index: root.form.loader-index; }
                 }
                 VerticalLayout {
                     spacing: 6px;
-                    Text { text: "Канал"; color: Theme.text-muted; font-size: 13px; }
-                    channel := ComboBox { model: ["Только релизы", "Релизы и бета", "Все версии"]; current-index: root.form.channel-index; }
+                    Text { text: @tr("Канал"); color: Theme.text-muted; font-size: 13px; }
+                    channel := ComboBox { model: [@tr("Только релизы"), @tr("Релизы и бета"), @tr("Все версии")]; current-index: root.form.channel-index; }
                 }
             }
             if root.error != "": Text { text: root.error; color: Theme.danger; wrap: word-wrap; font-size: 13px; }
             HorizontalLayout {
                 spacing: 8px;
                 padding-top: 8px;
-                if root.editing: Btn { kind: 3; text: "Удалить из списка"; clicked => { root.remove(); } }
+                if root.editing: Btn { kind: 3; text: @tr("Удалить из списка"); clicked => { root.remove(); } }
                 Rectangle { horizontal-stretch: 1; }
-                Btn { text: "Отмена"; clicked => { root.cancel(); } }
+                Btn { text: @tr("Отмена"); clicked => { root.cancel(); } }
                 Btn {
                     kind: 1;
-                    text: "Сохранить";
+                    text: @tr("Сохранить");
                     clicked => {
                         root.save({
                             name: name.text, path: path.text, game-version: game.text,
@@ -524,7 +635,7 @@ component ConfirmDialog inherits Overlay {
                 spacing: 8px;
                 padding-top: 8px;
                 alignment: end;
-                Btn { text: "Отмена"; clicked => { root.cancel(); } }
+                Btn { text: @tr("Отмена"); clicked => { root.cancel(); } }
                 Btn { kind: root.danger ? 3 : 1; text: root.ok-text; clicked => { root.ok(); } }
             }
         }
@@ -560,7 +671,7 @@ export component AppWindow inherits Window {
     in property <[ModRow]> rows;
     in property <[int]> counts: [0, 0, 0, 0, 0, 0];
     in property <int> category;
-    in property <[string]> tags: ["Все метки"];
+    in property <[string]> tags: [@tr("Все метки")];
     in-out property <int> tag-index;
     in-out property <int> sort-index;
     in-out property <int> view-index;
@@ -586,7 +697,7 @@ export component AppWindow inherits Window {
     in property <bool> cat-searching;
     in property <string> cat-found;
     in property <bool> cat-can-more;
-    in property <[string]> cat-categories: ["Все категории"];
+    in property <[string]> cat-categories: [@tr("Все категории")];
     in-out property <int> cat-category;
     in-out property <int> cat-sort;
     in-out property <string> cat-query;
@@ -621,6 +732,24 @@ export component AppWindow inherits Window {
     in property <bool> app-update-available;
     in property <bool> app-update-busy;
     callback app-update-run(bool);
+    in-out property <int> language-index;
+    in property <[string]> languages;
+    in-out property <int> scale-index;
+    in-out property <int> accent-index;
+    in property <[color]> accent-colors;
+    in-out property <bool> close-to-tray;
+    in-out property <bool> autostart;
+    in property <bool> tray-available;
+    in-out property <bool> background-check;
+    in-out property <int> background-interval-index;
+    in property <string> background-text;
+    in property <bool> background-busy;
+    callback language-chosen(int);
+    callback scale-chosen(int);
+    callback accent-chosen(int);
+    callback autostart-toggled(bool);
+    callback background-interval-chosen(int);
+    callback background-check-now();
 
     // Диалоги и уведомления
     in property <bool> profile-dialog;
@@ -938,6 +1067,24 @@ export component AppWindow inherits Window {
                 parallel-chosen(i) => { root.parallel-chosen(i); }
                 open-data-dir => { root.open-data-dir(); }
                 open-url(u) => { root.open-url(u); }
+                language-index <=> root.language-index;
+                languages: root.languages;
+                scale-index <=> root.scale-index;
+                accent-index <=> root.accent-index;
+                accent-colors: root.accent-colors;
+                close-to-tray <=> root.close-to-tray;
+                autostart <=> root.autostart;
+                tray-available: root.tray-available;
+                background-check <=> root.background-check;
+                background-interval-index <=> root.background-interval-index;
+                background-text: root.background-text;
+                background-busy: root.background-busy;
+                language-chosen(i) => { root.language-chosen(i); }
+                scale-chosen(i) => { root.scale-chosen(i); }
+                accent-chosen(i) => { root.accent-chosen(i); }
+                autostart-toggled(v) => { root.autostart-toggled(v); }
+                background-interval-chosen(i) => { root.background-interval-chosen(i); }
+                background-check-now => { root.background-check-now(); }
             }
         }
     }

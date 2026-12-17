@@ -113,7 +113,7 @@ pub fn run_state(game_dir: &Path, since: f64) -> RunState {
     if let Some(report) = newest_crash_report(game_dir, since) {
         state.crashed = true;
         state.crash_file = Some(report);
-        state.reason = "создан краш-репорт".into();
+        state.reason = tr!("создан краш-репорт").into();
     }
     let log = game_dir.join("logs").join("latest.log");
     if let Some(text) = read_since(&log, since - 1.0) {
@@ -123,7 +123,7 @@ pub fn run_state(game_dir: &Path, since: f64) -> RunState {
             if !state.crashed {
                 state.crashed = true;
                 state.crash_file = Some(log);
-                state.reason = format!("в логе: «{marker}»");
+                state.reason = tr!("в логе: «{0}»", marker);
             }
         }
     }

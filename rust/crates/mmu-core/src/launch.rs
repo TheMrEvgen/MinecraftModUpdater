@@ -72,11 +72,11 @@ pub fn launch(profile: &Profile) -> Result<String> {
             } else {
                 first_file([data_root.join("MultiMC.exe")])
             };
-            let Some(exe) = exe else { bail!("Не найден {}", profile.source_title()) };
+            let Some(exe) = exe else { bail!(tr!("Не найден {0}", profile.source_title())) };
             let flag = if profile.source == "prism" { "--launch" } else { "-l" };
             let id = inst.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             Command::new(&exe).arg(flag).arg(&id).spawn()?;
-            Ok(format!("Запускается «{id}» в {}", profile.source_title()))
+            Ok(tr!("Запускается «{0}» в {1}", id, profile.source_title()))
         }
         source => {
             if let Some(id) = profile.extra.get("launcher_id").and_then(|v| v.as_str()).filter(|_| source == "official") {
@@ -84,10 +84,10 @@ pub fn launch(profile: &Profile) -> Result<String> {
                 crate::official::mark_last_used(&crate::official::minecraft_dir(), id);
             }
             let Some(exe) = find_launcher_exe(source) else {
-                bail!("Не найден лаунчер этой сборки — запустите игру из своего лаунчера");
+                bail!(tr!("Не найден лаунчер этой сборки — запустите игру из своего лаунчера"));
             };
             Command::new(&exe).spawn()?;
-            Ok(format!("Открыт {} — запустите сборку в нём", profile.source_title()))
+            Ok(tr!("Открыт {0} — запустите сборку в нём", profile.source_title()))
         }
     }
 }

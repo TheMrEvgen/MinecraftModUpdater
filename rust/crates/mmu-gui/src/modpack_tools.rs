@@ -1,6 +1,7 @@
 //! Обслуживание поставленной сборки: «Обновить сборку…» (что изменится, затем обновление с отменой)
 //! и «Проверить сборку…» (сверка файлов, докачка испорченного). Сама работа — карточкой в очереди сборок.
 
+use mmu_core::tr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
@@ -46,7 +47,7 @@ fn bullets(out: &mut String, title: &str, items: &[String]) {
         out.push_str(&format!("  • {item}\n"));
     }
     if items.len() > LIST_LIMIT {
-        out.push_str(&format!("  …и ещё {}\n", items.len() - LIST_LIMIT));
+        out.push_str(&tr!("  …и ещё {0}\n", items.len() - LIST_LIMIT));
     }
     out.push('\n');
 }
@@ -55,7 +56,7 @@ impl App {
     fn task_open(&mut self, name: &str, caption: &str, info: &str) -> Option<(u64, PathBuf, serde_json::Value, std::sync::Arc<AtomicBool>)> {
         let game_dir = self.config.profiles.get(name)?.game_dir();
         let Some(state) = modpack::load_state(&game_dir) else {
-            self.toast("Это не сборка из каталога — обновлять и проверять нечего.", 2);
+            self.toast(tr!("Это не сборка из каталога — обновлять и проверять нечего."), 2);
             return None;
         };
         self.modpacks.generation += 1;
@@ -93,14 +94,14 @@ impl App {
         let ui = ui_of(self);
         ui.set_pt_busy(false);
         ui.set_pt_progress(-1.0);
-        ui.set_pt_info(format!("Не получилось: {error:#}").into());
+        ui.set_pt_info(tr!("Не получилось: {0}", format!("{:#}", error)).into());
     }
 
     // --- Обновление ---
 
     /// «Обновить сборку…»: ищем новую версию, качаем её и показываем, что изменится.
     pub fn modpack_update_open(&mut self, name: &str) {
-        let Some((generation, game_dir, state, cancel)) = self.task_open(name, "Обновление сборки", "Ищем новую версию…") else { return };
+        let Some((generation, game_dir, state, cancel)) = self.task_open(name, tr!("Обновление сборки"), tr!("Ищем новую версию…")) else { return };
         std::thread::spawn(move || {
             let client = Client::default();
             let result = (|| {
@@ -124,7 +125,7 @@ impl App {
                 if self.task_current(generation).is_some() {
                     let ui = ui_of(self);
                     ui.set_pt_busy(false);
-                    ui.set_pt_info(format!("Установлена последняя версия: {}.", state["version"].as_str().unwrap_or("?")).into());
+                    ui.set_pt_info(tr!("Установлена последняя версия: {0}.", state["version"].as_str().unwrap_or("?")).into());
                 }
                 return;
             }
@@ -135,23 +136,23 @@ impl App {
         let after = versions_text(plan.game_version.as_deref(), plan.loader.as_deref(), plan.loader_version.as_deref());
         let mut info = format!("{} → {}.", state["version"].as_str().unwrap_or("?"), plan.version);
         if before != after {
-            info.push_str(&format!(" Версии меняются: {before} → {after}."));
+            info.push_str(&tr!(" Версии меняются: {0} → {1}.", before, after));
         }
         let summary = maint::describe_update(&update);
         let mut details = String::new();
         let updated: Vec<String> = summary.updated.iter().map(|(a, b)| format!("{a} → {b}")).collect();
-        bullets(&mut details, "Обновится", &updated);
-        bullets(&mut details, "Добавится", &summary.added);
-        bullets(&mut details, "Уйдёт из сборки", &summary.removed);
+        bullets(&mut details, tr!("Обновится"), &updated);
+        bullets(&mut details, tr!("Добавится"), &summary.added);
+        bullets(&mut details, tr!("Уйдёт из сборки"), &summary.removed);
         if !update.overrides.is_empty() {
-            details.push_str(&format!("Настроек сборки обновится: {}\n\n", update.overrides.len()));
+            details.push_str(&tr!("Настроек сборки обновится: {0}\n\n", update.overrides.len()));
         }
-        bullets(&mut details, "Ваши моды останутся", &update.user_mods);
-        bullets(&mut details, "Настройки, которые вы меняли, не трогаем", &update.kept);
+        bullets(&mut details, tr!("Ваши моды останутся"), &update.user_mods);
+        bullets(&mut details, tr!("Настройки, которые вы меняли, не трогаем"), &update.kept);
         if update.is_empty() {
-            info.push_str(" Файлы уже как в новой версии — запомним её номер.");
+            info.push_str(tr!(" Файлы уже как в новой версии — запомним её номер."));
         } else {
-            info.push_str(" Всё заменённое уйдёт в бэкап — обновление можно отменить.");
+            info.push_str(tr!(" Всё заменённое уйдёт в бэкап — обновление можно отменить."));
         }
         let version = plan.version.clone();
         task.ready = Some(Ready::Update(plan, update));
@@ -159,13 +160,13 @@ impl App {
         ui.set_pt_busy(false);
         ui.set_pt_info(info.into());
         ui.set_pt_details(details.trim_end().into());
-        ui.set_pt_action(format!("Обновить до {version}").into());
+        ui.set_pt_action(tr!("Обновить до {0}", version).into());
     }
 
     fn modpack_update_start(&mut self, profile: String, game_dir: PathBuf, plan: PackPlan, update: UpdatePlan) {
-        let title = format!("Обновление «{profile}»");
+        let title = tr!("Обновление «{0}»", profile);
         let (id, cancel) = self.new_job(title, Some(profile.clone()));
-        self.log(&format!("Обновление сборки «{profile}» до {}", plan.version));
+        self.log(&tr!("Обновление сборки «{0}» до {1}", profile, plan.version));
         self.queue_work(Box::new(move || {
             let client = Client::default();
             let progress = move |done: usize, total: usize, text: &str| {
@@ -184,11 +185,11 @@ impl App {
             Err(e) => {
                 if let Some(job) = self.job(id) {
                     job.state = 3;
-                    job.text = if cancelled { "Отменено — сборка осталась прежней".into() } else { format!("Не обновлена: {e:#}") };
+                    job.text = if cancelled { tr!("Отменено — сборка осталась прежней").into() } else { tr!("Не обновлена: {0}", format!("{:#}", e)) };
                 }
                 self.refresh_jobs();
                 if !cancelled {
-                    self.toast(&format!("Сборка «{profile}» не обновлена, всё осталось как было: {e:#}"), 3);
+                    self.toast(&tr!("Сборка «{0}» не обновлена, всё осталось как было: {1}", profile, format!("{:#}", e)), 3);
                 }
                 return;
             }
@@ -196,7 +197,7 @@ impl App {
         let old = self.set_profile_versions(&profile, plan.game_version.clone(), plan.loader_version.clone());
         if let Some(job) = self.job(id) {
             job.state = 2;
-            job.text = format!("Обновлена до {}", plan.version);
+            job.text = tr!("Обновлена до {0}", plan.version);
         }
         self.refresh_jobs();
         self.after_pack_change(&game_dir);
@@ -205,7 +206,7 @@ impl App {
             let (title, dir, subs) = (profile.clone(), game_dir.clone(), plan.substitutes.clone());
             self.open_manual_files(&title, manual, dir, subs, |_, _| {});
         }
-        self.toast_with(&format!("Сборка «{profile}» обновлена до {}.", plan.version), 1, "Отменить", 20, move |app| {
+        self.toast_with(&tr!("Сборка «{0}» обновлена до {1}.", profile, plan.version), 1, tr!("Отменить"), 20, move |app| {
             app.modpack_update_undo(id, profile, game_dir, backup, old);
         });
     }
@@ -214,14 +215,14 @@ impl App {
         match maint::undo_update(&backup, &game_dir) {
             Ok(()) => {
                 if let Some(job) = self.job(id) {
-                    job.text = "Обновление отменено — сборка прежней версии".into();
+                    job.text = tr!("Обновление отменено — сборка прежней версии").into();
                 }
                 self.refresh_jobs();
                 self.set_profile_versions(&profile, Some(old.0), Some(old.1));
                 self.after_pack_change(&game_dir);
-                self.toast("Сборка возвращена к прежней версии.", 1);
+                self.toast(tr!("Сборка возвращена к прежней версии."), 1);
             }
-            Err(e) => self.toast(&format!("Не удалось вернуть сборку: {e:#}"), 3),
+            Err(e) => self.toast(&tr!("Не удалось вернуть сборку: {0}", format!("{:#}", e)), 3),
         }
     }
 
@@ -266,7 +267,7 @@ impl App {
                     return;
                 }
                 let title = if title.is_empty() { name.clone() } else { title };
-                app.toast_with(&format!("Вышла новая версия сборки «{title}»: {}", release.version), 1, "Обновить", 15, move |app| {
+                app.toast_with(&tr!("Вышла новая версия сборки «{0}»: {1}", title, release.version), 1, tr!("Обновить"), 15, move |app| {
                     app.modpack_update_open(&name);
                 });
             });
@@ -277,7 +278,7 @@ impl App {
 
     /// «Проверить сборку…»: сверка файлов с поставленным выпуском.
     pub fn modpack_repair_open(&mut self, name: &str) {
-        let Some((generation, game_dir, state, cancel)) = self.task_open(name, "Проверка сборки", "Готовим список файлов сборки…") else { return };
+        let Some((generation, game_dir, state, cancel)) = self.task_open(name, tr!("Проверка сборки"), tr!("Готовим список файлов сборки…")) else { return };
         std::thread::spawn(move || {
             let client = Client::default();
             let result = (|| {
@@ -302,7 +303,7 @@ impl App {
         }
         let ui = ui_of(self);
         ui.set_pt_progress(if total > 0 { done as f32 / total as f32 } else { 0.0 });
-        ui.set_pt_info(if total > 0 { format!("{done} из {total}: {text}") } else { text }.into());
+        ui.set_pt_info(if total > 0 { tr!("{0} из {1}: {2}", done, total, text) } else { text }.into());
     }
 
     fn modpack_repair_ready(&mut self, generation: u64, result: anyhow::Result<(PackPlan, RepairPlan)>) {
@@ -315,36 +316,36 @@ impl App {
         ui.set_pt_busy(false);
         ui.set_pt_progress(-1.0);
         if repair.is_empty() {
-            ui.set_pt_info(format!("Всё в порядке: файлов проверено — {}, все на месте и целые.", repair.checked).into());
+            ui.set_pt_info(tr!("Всё в порядке: файлов проверено — {0}, все на месте и целые.", repair.checked).into());
             return;
         }
-        let mut info = vec![format!("Проверено файлов: {}.", repair.checked)];
+        let mut info = vec![tr!("Проверено файлов: {0}.", repair.checked)];
         if !repair.missing.is_empty() {
-            info.push(format!("Не хватает: {}.", repair.missing.len()));
+            info.push(tr!("Не хватает: {0}.", repair.missing.len()));
         }
         if !repair.broken.is_empty() {
-            info.push(format!("Испорчены (не совпала контрольная сумма): {}.", repair.broken.len()));
+            info.push(tr!("Испорчены (не совпала контрольная сумма): {0}.", repair.broken.len()));
         }
         if !repair.overrides.is_empty() {
-            info.push(format!("Пропали настройки из сборки: {}.", repair.overrides.len()));
+            info.push(tr!("Пропали настройки из сборки: {0}.", repair.overrides.len()));
         }
         if !repair.prism_cfg.is_empty() {
-            info.push(format!("В instance.cfg не хватает полей: {} — Prism может не показать сборку.", repair.prism_cfg.len()));
+            info.push(tr!("В instance.cfg не хватает полей: {0} — Prism может не показать сборку.", repair.prism_cfg.len()));
         }
         let mut details = String::new();
-        bullets(&mut details, "Не хватает", &repair.missing.iter().map(|f| f.path.clone()).collect::<Vec<_>>());
-        bullets(&mut details, "Испорчены", &repair.broken.iter().map(|f| f.path.clone()).collect::<Vec<_>>());
-        bullets(&mut details, "Настройки сборки", &repair.overrides);
-        bullets(&mut details, "Только с сайта автора — скачайте вручную", &repair.manual.iter().map(|f| f.path.clone()).collect::<Vec<_>>());
+        bullets(&mut details, tr!("Не хватает"), &repair.missing.iter().map(|f| f.path.clone()).collect::<Vec<_>>());
+        bullets(&mut details, tr!("Испорчены"), &repair.broken.iter().map(|f| f.path.clone()).collect::<Vec<_>>());
+        bullets(&mut details, tr!("Настройки сборки"), &repair.overrides);
+        bullets(&mut details, tr!("Только с сайта автора — скачайте вручную"), &repair.manual.iter().map(|f| f.path.clone()).collect::<Vec<_>>());
         let fixable = !repair.download().is_empty() || !repair.overrides.is_empty() || !repair.prism_cfg.is_empty() || !repair.manual.is_empty();
         task.ready = Some(Ready::Repair(plan, repair));
         ui.set_pt_info(info.join(" ").into());
         ui.set_pt_details(details.trim_end().into());
-        ui.set_pt_action(if fixable { "Исправить".into() } else { SharedString::new() });
+        ui.set_pt_action(if fixable { tr!("Исправить").into() } else { SharedString::new() });
     }
 
     fn modpack_repair_start(&mut self, profile: String, game_dir: PathBuf, plan: PackPlan, repair: RepairPlan) {
-        let (id, cancel) = self.new_job(format!("Проверка «{profile}»"), Some(profile.clone()));
+        let (id, cancel) = self.new_job(tr!("Проверка «{0}»", profile), Some(profile.clone()));
         self.queue_work(Box::new(move || {
             let client = Client::default();
             let progress = move |done: usize, total: usize, text: &str| {
@@ -359,14 +360,14 @@ impl App {
 
     fn modpack_repaired(&mut self, id: i32, profile: String, game_dir: PathBuf, plan: PackPlan, counts: (usize, usize), result: anyhow::Result<FileErrors>) {
         let cancelled = self.job(id).map(|j| j.cancel.load(std::sync::atomic::Ordering::Relaxed)).unwrap_or(false);
-        let ready = "Сборка исправлена".to_string();
+        let ready = tr!("Сборка исправлена").to_string();
         match result {
             Ok(errors) if errors.is_empty() => {
                 if let Some(job) = self.job(id) {
                     job.state = 2;
-                    job.text = format!("Исправлена: перекачано файлов — {}, возвращено настроек — {}", counts.0, counts.1);
+                    job.text = tr!("Исправлена: перекачано файлов — {0}, возвращено настроек — {1}", counts.0, counts.1);
                 }
-                self.toast(&format!("Сборка «{profile}» исправлена."), 1);
+                self.toast(&tr!("Сборка «{0}» исправлена.", profile), 1);
                 self.after_pack_change(&game_dir);
                 let manual: Vec<_> = mmu_core::modpack_manual::still_missing(&plan.files, &game_dir).into_iter().cloned().collect();
                 if !manual.is_empty() {
@@ -376,19 +377,19 @@ impl App {
             }
             Ok(errors) => {
                 for (path, error) in &errors {
-                    self.log(&format!("Сборка «{profile}»: не скачался {path}: {error}"));
+                    self.log(&tr!("Сборка «{0}»: не скачался {1}: {2}", profile, path, error));
                 }
                 let failed: Vec<String> = errors.into_iter().map(|(p, _)| p).collect();
                 if let Some(job) = self.job(id) {
                     job.state = 4;
-                    job.text = format!("Не скачалось файлов: {}", failed.len());
+                    job.text = tr!("Не скачалось файлов: {0}", failed.len());
                     job.retry = Some(Retry { plan, game_dir, failed, ready });
                 }
             }
             Err(e) => {
                 if let Some(job) = self.job(id) {
                     job.state = 3;
-                    job.text = if cancelled { "Отменено".into() } else { format!("Ошибка: {e:#}") };
+                    job.text = if cancelled { tr!("Отменено").into() } else { tr!("Ошибка: {0}", format!("{:#}", e)) };
                 }
             }
         }

@@ -128,19 +128,19 @@ pub(crate) fn safe_relative(path: &str) -> Option<PathBuf> {
 
 /// Чтение .mrpack: версия игры, загрузчик, файлы (кроме серверных) и overrides.
 pub fn load_mrpack(archive: &Path) -> Result<PackPlan> {
-    let file = File::open(archive).with_context(|| format!("не открывается {}", archive.display()))?;
-    let mut zip = zip::ZipArchive::new(file).context("это не архив .mrpack")?;
+    let file = File::open(archive).with_context(|| tr!("не открывается {0}", archive.display()))?;
+    let mut zip = zip::ZipArchive::new(file).context(tr!("это не архив .mrpack"))?;
     let mut text = String::new();
     zip.by_name("modrinth.index.json")
-        .context("в архиве нет modrinth.index.json")?
+        .context(tr!("в архиве нет modrinth.index.json"))?
         .read_to_string(&mut text)?;
-    let index: Value = serde_json::from_str(&text).context("некорректный modrinth.index.json")?;
+    let index: Value = serde_json::from_str(&text).context(tr!("некорректный modrinth.index.json"))?;
     let deps = &index["dependencies"];
     let loader = [("fabric-loader", "fabric"), ("quilt-loader", "quilt"), ("neoforge", "neoforge"), ("forge", "forge")]
         .into_iter()
         .find(|(key, _)| deps.get(key).is_some());
     let mut files = Vec::new();
-    for item in index["files"].as_array().context("в modrinth.index.json нет списка файлов")? {
+    for item in index["files"].as_array().context(tr!("в modrinth.index.json нет списка файлов"))? {
         if item["env"]["client"] == "unsupported" {
             continue;
         }
@@ -187,14 +187,14 @@ pub fn load_plan(archive: &Path) -> Result<PackPlan> {
 
 /// manifest.json сборки CurseForge.
 pub fn read_curseforge_manifest(archive: &Path) -> Result<Value> {
-    let file = File::open(archive).with_context(|| format!("не открывается {}", archive.display()))?;
-    let mut zip = zip::ZipArchive::new(file).context("это не сборка: файл не архив")?;
+    let file = File::open(archive).with_context(|| tr!("не открывается {0}", archive.display()))?;
+    let mut zip = zip::ZipArchive::new(file).context(tr!("это не сборка: файл не архив"))?;
     let mut bytes = Vec::new();
-    zip.by_name("manifest.json").context("это не сборка CurseForge: в архиве нет manifest.json")?.read_to_end(&mut bytes)?;
+    zip.by_name("manifest.json").context(tr!("это не сборка CurseForge: в архиве нет manifest.json"))?.read_to_end(&mut bytes)?;
     let text = String::from_utf8_lossy(&bytes);
-    let manifest: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).context("некорректный manifest.json")?;
+    let manifest: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).context(tr!("некорректный manifest.json"))?;
     if manifest["manifestType"] != "minecraftModpack" || !manifest["files"].is_array() {
-        bail!("это не сборка CurseForge: нет списка модов в manifest.json");
+        bail!(tr!("это не сборка CurseForge: нет списка модов в manifest.json"));
     }
     Ok(manifest)
 }
@@ -215,7 +215,7 @@ pub fn load_curseforge(archive: &Path, cf: &crate::curseforge::Client) -> Result
     use crate::curseforge as c;
     let manifest = read_curseforge_manifest(archive)?;
     if !cf.available() {
-        bail!("Для сборок CurseForge нужна версия программы с поддержкой CurseForge (ключ API)");
+        bail!(tr!("Для сборок CurseForge нужна версия программы с поддержкой CurseForge (ключ API)"));
     }
     let (game_version, loader, loader_version) = curseforge_game_info(&manifest);
     let wanted: Vec<(u64, u64)> = manifest["files"]
@@ -372,7 +372,7 @@ fn file_stem(path: &Path) -> String {
 pub fn releases(agent: &ureq::Agent, project_id: &str) -> Result<Vec<(PackRelease, bool, Vec<String>)>> {
     if crate::curseforge::is_curseforge(project_id) {
         let cf = crate::curseforge::Client::default();
-        let id = crate::curseforge::mod_id(project_id).context("неверный id сборки")?;
+        let id = crate::curseforge::mod_id(project_id).context(tr!("неверный id сборки"))?;
         let mut files = Vec::new();
         for index in (0..150).step_by(50) {
             let page = cf.files_page(id, index, 50)?;
@@ -426,7 +426,7 @@ pub fn releases(agent: &ureq::Agent, project_id: &str) -> Result<Vec<(PackReleas
 /// Последний выпуск сборки: первый релиз, иначе самый новый. `game_version` — сначала ищем выпуск для этой
 /// версии игры (в каталоге стоит «Только для моей версии игры»), нет такого — берём последний.
 pub fn latest_release(agent: &ureq::Agent, project_id: &str, game_version: Option<&str>) -> Result<PackRelease> {
-    pick_release(&releases(agent, project_id)?, game_version).context("у сборки нет файлов для скачивания")
+    pick_release(&releases(agent, project_id)?, game_version).context(tr!("у сборки нет файлов для скачивания"))
 }
 
 fn pick_release(all: &[(PackRelease, bool, Vec<String>)], game_version: Option<&str>) -> Option<PackRelease> {
@@ -475,13 +475,13 @@ pub fn installed_release(agent: &ureq::Agent, state: &Value) -> Result<PackRelea
         .into_iter()
         .map(|(r, _, _)| r)
         .find(|r| same_version(state, r))
-        .context("поставленного выпуска сборки больше нет в каталоге")
+        .context(tr!("поставленного выпуска сборки больше нет в каталоге"))
 }
 
 /// Скачивает файл сборки в `folder` (повторно не качает, если он уже там).
 pub fn download_pack(agent: &ureq::Agent, release: &PackRelease, folder: &Path, cancelled: &AtomicBool) -> Result<PathBuf> {
     if release.url.is_empty() {
-        bail!("Автор разрешает скачивать эту сборку только с сайта CurseForge");
+        bail!(tr!("Автор разрешает скачивать эту сборку только с сайта CurseForge"));
     }
     fs::create_dir_all(folder)?;
     let path = folder.join(safe_name(&release.filename));
@@ -702,9 +702,9 @@ pub fn forge_version(game_version: &str, loader_version: &str) -> String {
 
 fn prism_meta(agent: &ureq::Agent, uid: &str, version: &str) -> Result<Value> {
     let url = format!("{PRISM_META}/{uid}/{version}.json");
-    let data: Value = agent.get(&url).call().with_context(|| format!("справочник Prism: {uid} {version}"))?.into_json()?;
+    let data: Value = agent.get(&url).call().with_context(|| tr!("справочник Prism: {0} {1}", uid, version))?.into_json()?;
     if !data.is_object() {
-        bail!("справочник Prism вернул непонятный ответ для {uid} {version}");
+        bail!(tr!("справочник Prism вернул непонятный ответ для {0} {1}", uid, version));
     }
     Ok(data)
 }
@@ -730,8 +730,8 @@ fn prism_component(agent: &ureq::Agent, uid: &str, version: &str, flags: &[(&str
 
 /// Компоненты mmc-pack.json под версию игры и загрузчик сборки (из справочника Prism).
 pub fn prism_components(agent: &ureq::Agent, plan: &PackPlan) -> Result<Vec<Value>> {
-    let game = plan.game_version.clone().context("в сборке не указана версия Minecraft")?;
-    let meta = prism_meta(agent, MINECRAFT_UID, &game).with_context(|| format!("нет Minecraft {game} в справочнике Prism"))?;
+    let game = plan.game_version.clone().context(tr!("в сборке не указана версия Minecraft"))?;
+    let meta = prism_meta(agent, MINECRAFT_UID, &game).with_context(|| tr!("нет Minecraft {0} в справочнике Prism", game))?;
     let requires = meta.get("requires").and_then(Value::as_array).cloned().unwrap_or_default();
     let mut components = Vec::new();
     for need in &requires {
@@ -759,8 +759,8 @@ pub fn prism_components(agent: &ureq::Agent, plan: &PackPlan) -> Result<Vec<Valu
 /// одним переименованием — иначе Prism увидит пустую папку и покажет сборку только после перезапуска.
 pub fn write_prism_instance(agent: &ureq::Agent, target: &mut Target, plan: &PackPlan) -> Result<()> {
     let components = prism_components(agent, plan)?;
-    let instance = target.instance_dir.clone().context("нет папки экземпляра")?;
-    let root = instance.parent().context("нет папки экземпляров")?.to_path_buf();
+    let instance = target.instance_dir.clone().context(tr!("нет папки экземпляра"))?;
+    let root = instance.parent().context(tr!("нет папки экземпляров"))?.to_path_buf();
     fs::create_dir_all(&root)?;
     let game_name = target.game_dir.file_name().map(|n| n.to_os_string()).unwrap_or_else(|| "minecraft".into());
     // Временная папка — рядом с instances (Prism считает сборкой любую папку внутри instances)
@@ -822,7 +822,7 @@ impl Meter {
         let secs = end.duration_since(start).as_secs_f64();
         let speed = if secs > 0.0 { ((last - first) as f64 / secs) as u64 } else { 0 };
         let total = if self.total_bytes > 0 { format_size(self.total_bytes.max(self.bytes)) } else { "?".into() };
-        format!("{} · {} из {} · {}/с", self.current, format_size(self.bytes), total, format_size(speed))
+        tr!("{0} · {1} из {2} · {3}/с", self.current, format_size(self.bytes), total, format_size(speed))
     }
 }
 
@@ -856,7 +856,7 @@ fn add(meter: &Mutex<Meter>, progress: Progress, bytes: u64, name: &str, file_do
 
 /// Один файл: докачка с места обрыва (Range) до трёх раз, проверка хеша. `on_bytes(сколько добавилось)`.
 fn fetch(agent: &ureq::Agent, file: &PackFile, dest: &Path, cancelled: &AtomicBool, on_bytes: &dyn Fn(u64)) -> Result<()> {
-    let url = file.url.as_deref().context("файл только с сайта")?;
+    let url = file.url.as_deref().context(tr!("файл только с сайта"))?;
     if let Some(dir) = dest.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -864,7 +864,7 @@ fn fetch(agent: &ureq::Agent, file: &PackFile, dest: &Path, cancelled: &AtomicBo
     let mut attempts = 0;
     let result = loop {
         if cancelled.load(Ordering::Relaxed) {
-            break Err(anyhow::anyhow!("отменено"));
+            break Err(anyhow::anyhow!(tr!("отменено")));
         }
         let request = if written > 0 { agent.get(url).set("Range", &format!("bytes={written}-")) } else { agent.get(url) };
         let attempt = (|| -> std::result::Result<(), (bool, anyhow::Error)> {
@@ -883,7 +883,7 @@ fn fetch(agent: &ureq::Agent, file: &PackFile, dest: &Path, cancelled: &AtomicBo
             let mut buf = vec![0u8; 256 * 1024];
             loop {
                 if cancelled.load(Ordering::Relaxed) {
-                    return Err((false, anyhow::anyhow!("отменено")));
+                    return Err((false, anyhow::anyhow!(tr!("отменено"))));
                 }
                 let n = reader.read(&mut buf).map_err(|e| (true, e.into()))?;
                 if n == 0 {
@@ -909,7 +909,7 @@ fn fetch(agent: &ureq::Agent, file: &PackFile, dest: &Path, cancelled: &AtomicBo
     }
     if !file.hashes.is_empty() && !hash::verify(dest, &file.hashes)? {
         let _ = fs::remove_file(dest);
-        bail!("контрольная сумма не совпала");
+        bail!(tr!("контрольная сумма не совпала"));
     }
     Ok(())
 }
@@ -947,7 +947,7 @@ pub(crate) fn download_to(agent: &ureq::Agent, jobs: &[(&PackFile, PathBuf)], pr
         samples: VecDeque::from([(Instant::now(), 0)]),
         reported: Instant::now(),
     });
-    progress(0, jobs.len(), "Начинаем загрузку…");
+    progress(0, jobs.len(), tr!("Начинаем загрузку…"));
     let queue = Mutex::new(jobs.iter().collect::<VecDeque<_>>());
     let errors = Mutex::new(Vec::new());
     std::thread::scope(|s| {
@@ -969,7 +969,7 @@ pub(crate) fn download_to(agent: &ureq::Agent, jobs: &[(&PackFile, PathBuf)], pr
         }
     });
     if cancelled.load(Ordering::Relaxed) {
-        bail!("отменено");
+        bail!(tr!("отменено"));
     }
     Ok(errors.into_inner().unwrap())
 }
@@ -1009,7 +1009,7 @@ pub fn install(
     progress: Progress,
     cancelled: &AtomicBool,
 ) -> Result<FileErrors> {
-    progress(0, plan.files.len(), "Готовим сборку…");
+    progress(0, plan.files.len(), tr!("Готовим сборку…"));
     if let (Some(zip), "curseforge") = (&target.curseforge_zip, plan.kind.as_str()) {
         // Сборка и так в формате CurseForge: приложение само скачает моды при импорте
         if let Some(dir) = zip.parent() {
@@ -1022,13 +1022,13 @@ pub fn install(
     crate::transfer::prepare_target(agent, target, plan, &|text| progress(0, total, text))?;
     let paths: Vec<String> = plan.files.iter().filter(|f| f.url.is_some()).map(|f| f.path.clone()).collect();
     let errors = download_files(agent, plan, &target.game_dir, &paths, progress, cancelled)?;
-    progress(paths.len(), paths.len(), "Распаковываем настройки сборки…");
+    progress(paths.len(), paths.len(), tr!("Распаковываем настройки сборки…"));
     extract_overrides(plan, &target.game_dir)?;
     unpack_worlds(plan, &target.game_dir);
     spread_datapacks(plan, &target.game_dir);
     if target.curseforge_zip.is_some() {
         // Архив для импорта в CurseForge App: всё скачанное — в overrides
-        progress(paths.len(), paths.len(), "Упаковываем архив для CurseForge App…");
+        progress(paths.len(), paths.len(), tr!("Упаковываем архив для CurseForge App…"));
         crate::transfer::pack_for_curseforge(target, plan)?;
         return Ok(errors);
     }

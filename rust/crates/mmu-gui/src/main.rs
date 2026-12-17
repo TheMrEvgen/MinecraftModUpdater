@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod background;
 mod catalog;
 mod gameplay;
 mod icons;
@@ -13,6 +14,7 @@ mod modpack_tools;
 mod modpacks;
 mod stats;
 mod tools;
+mod tray;
 mod updates;
 
 use std::path::PathBuf;
@@ -80,12 +82,21 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
 
+    {
+        let config = mmu_core::config::Config::load();
+        background::apply_language(&config);
+        background::apply_ui_scale(&config);
+    }
     let ui = AppWindow::new()?;
+    background::select_ui_language();
     app::init(&ui);
     if !uninstall {
         instance::serve(links::post_external);
         installer::mark_running_version(&paths);
     }
+    let in_tray = !uninstall && has(installer::TRAY_FLAG) && parse_args(&args) == Launch::Nothing;
+    app::with_app(|a| a.background_start(in_tray));
+    let hidden = app::with_app(|a| a.starts_hidden()).unwrap_or(false);
 
     let launch = parse_args(&args);
     slint::Timer::single_shot(Duration::from_millis(50), move || match launch {
@@ -96,7 +107,13 @@ fn main() -> Result<(), slint::PlatformError> {
         Launch::Nothing => {}
     });
 
-    let result = ui.run();
+    // Окно можно спрятать в трей, поэтому цикл событий идёт до явного выхода, а не до закрытия окна
+    if !hidden {
+        ui.show()?;
+    }
+    let result = slint::run_event_loop_until_quit();
+    let _ = ui.hide();
+    app::with_app(|a| a.background_stop());
     instance::stop();
     result
 }

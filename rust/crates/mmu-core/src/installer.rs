@@ -126,10 +126,10 @@ mod reg {
         None
     }
     pub fn set(_: &str, _: &str, _: &str) -> io::Result<()> {
-        Err(io::Error::other("только Windows"))
+        Err(io::Error::other(tr!("только Windows")))
     }
     pub fn set_dword(_: &str, _: &str, _: u32) -> io::Result<()> {
-        Err(io::Error::other("только Windows"))
+        Err(io::Error::other(tr!("только Windows")))
     }
     pub fn delete_tree(_: &str) {}
     pub fn delete_value(_: &str, _: &str) {}
@@ -206,7 +206,7 @@ pub fn create_shortcut(path: &Path, target: &Path) -> anyhow::Result<()> {
         .env("MU_DESC", APP_TITLE);
     crate::process::no_window(&mut command);
     let status = command.output()?.status;
-    anyhow::ensure!(status.success(), "ярлык {} не создан", path.display());
+    anyhow::ensure!(status.success(), tr!("ярлык {0} не создан", path.display()));
     Ok(())
 }
 
@@ -217,13 +217,13 @@ pub fn install(paths: &InstallPaths, source_exe: &Path, desktop: bool, associate
     let exe = paths.exe();
     if !same_file(source_exe, &exe) {
         fs::copy(source_exe, &exe)?;
-        done.push(format!("Программа скопирована в {}", paths.install_dir.display()));
+        done.push(tr!("Программа скопирована в {0}", paths.install_dir.display()));
     }
     create_shortcut(&paths.start_shortcut(), &exe)?;
-    done.push("Ярлык в меню «Пуск»".into());
+    done.push(tr!("Ярлык в меню «Пуск»").into());
     if desktop {
         create_shortcut(&paths.desktop_shortcut(), &exe)?;
-        done.push("Ярлык на рабочем столе".into());
+        done.push(tr!("Ярлык на рабочем столе").into());
     } else {
         let _ = fs::remove_file(paths.desktop_shortcut());
     }
@@ -244,18 +244,18 @@ pub fn install(paths: &InstallPaths, source_exe: &Path, desktop: bool, associate
     reg::set_dword(&key, "NoModify", 1)?;
     reg::set_dword(&key, "NoRepair", 1)?;
     reg::set_dword(&key, "EstimatedSize", size_kb)?;
-    done.push("Пункт в «Установке и удалении программ»".into());
+    done.push(tr!("Пункт в «Установке и удалении программ»").into());
     let open = format!("\"{exe_text}\" \"%1\"");
     if associate_mrpack {
         let progid = paths.key("mrpack_progid");
-        reg::set(&progid, "", "Сборка Modrinth (.mrpack)")?;
+        reg::set(&progid, "", tr!("Сборка Modrinth (.mrpack)"))?;
         reg::set(&format!("{progid}\\DefaultIcon"), "", &format!("{exe_text},0"))?;
         reg::set(&format!("{progid}\\shell\\open\\command"), "", &open)?;
         reg::set(&paths.key("mrpack_ext"), MRPACK_PROGID, "")?;
         if reg::read(&paths.key("mrpack_default"), "").is_none_or(|v| v.is_empty()) {
             reg::set(&paths.key("mrpack_default"), "", MRPACK_PROGID)?; // Чужое значение по умолчанию не трогаем
         }
-        done.push("Открытие .mrpack двойным щелчком".into());
+        done.push(tr!("Открытие .mrpack двойным щелчком").into());
     } else {
         reg::delete_tree(&paths.key("mrpack_progid"));
     }
@@ -265,7 +265,7 @@ pub fn install(paths: &InstallPaths, source_exe: &Path, desktop: bool, associate
         reg::set(&key, "URL Protocol", "")?;
         reg::set(&format!("{key}\\DefaultIcon"), "", &format!("{exe_text},0"))?;
         reg::set(&format!("{key}\\shell\\open\\command"), "", &open)?;
-        done.push("Ссылки modupdater://".into());
+        done.push(tr!("Ссылки modupdater://").into());
     } else {
         reg::delete_tree(&paths.key("protocol"));
     }
@@ -278,7 +278,7 @@ pub fn uninstall(paths: &InstallPaths, remove_data: bool, schedule_exe_removal: 
     let mut done = Vec::new();
     for shortcut in [paths.start_shortcut(), paths.desktop_shortcut()] {
         if shortcut.exists() && fs::remove_file(&shortcut).is_ok() {
-            done.push(format!("Удалён ярлык {}", shortcut.file_name().unwrap_or_default().to_string_lossy()));
+            done.push(tr!("Удалён ярлык {0}", shortcut.file_name().unwrap_or_default().to_string_lossy()));
         }
     }
     if reg::read(&paths.key("mrpack_default"), "").as_deref() == Some(MRPACK_PROGID) {
@@ -289,7 +289,7 @@ pub fn uninstall(paths: &InstallPaths, remove_data: bool, schedule_exe_removal: 
     }
     reg::delete_value(&paths.key("mrpack_ext"), MRPACK_PROGID);
     reg::delete_value(&paths.key("run"), UNINSTALL_KEY);
-    done.push("Записи реестра удалены".into());
+    done.push(tr!("Записи реестра удалены").into());
     reg::notify_shell();
     if remove_data {
         let _ = fs::remove_dir_all(config::data_dir());
@@ -299,7 +299,7 @@ pub fn uninstall(paths: &InstallPaths, remove_data: bool, schedule_exe_removal: 
                 let _ = fs::remove_dir_all(dir);
             }
         }
-        done.push("Настройки и кэш удалены".into());
+        done.push(tr!("Настройки и кэш удалены").into());
     }
     if schedule_exe_removal && paths.install_dir.is_dir() {
         // Запущенный .exe нельзя удалить сразу — удаляем папку через пару секунд после выхода
@@ -307,7 +307,7 @@ pub fn uninstall(paths: &InstallPaths, remove_data: bool, schedule_exe_removal: 
         command.arg("/c").arg(format!("ping 127.0.0.1 -n 3 >nul & rmdir /s /q \"{}\"", paths.install_dir.display()));
         crate::process::no_window(&mut command);
         if command.spawn().is_ok() {
-            done.push("Папка программы будет удалена после выхода".into());
+            done.push(tr!("Папка программы будет удалена после выхода").into());
         }
     }
     done

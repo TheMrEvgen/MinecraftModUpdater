@@ -1,5 +1,6 @@
 //! Страница «Каталог»: поиск на Modrinth, панель проекта, установка в текущую сборку.
 
+use mmu_core::tr;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
@@ -84,8 +85,8 @@ impl CatalogState {
 pub fn format_count(n: u64) -> String {
     match n {
         0..=999 => n.to_string(),
-        1_000..=999_999 => format!("{} тыс", (n as f64 / 1000.0).round()),
-        _ => format!("{:.1} млн", n as f64 / 1_000_000.0).replace('.', ","),
+        1_000..=999_999 => tr!("{0} тыс", (n as f64 / 1000.0).round()),
+        _ => tr!("{0} млн", format!("{:.1}", n as f64 / 1_000_000.0)).replace('.', ","),
     }
 }
 
@@ -95,15 +96,15 @@ fn letter(title: &str) -> SharedString {
 
 fn side_text(client: &str, server: &str) -> String {
     let word = |s: &str| match s {
-        "required" => "нужен",
-        "optional" => "по желанию",
-        "unsupported" => "не нужен",
-        _ => "неизвестно",
+        "required" => tr!("нужен"),
+        "optional" => tr!("по желанию"),
+        "unsupported" => tr!("не нужен"),
+        _ => tr!("неизвестно"),
     };
     if client.is_empty() && server.is_empty() {
         String::new()
     } else {
-        format!("клиент — {}, сервер — {}", word(client), word(server))
+        tr!("клиент — {0}, сервер — {1}", word(client), word(server))
     }
 }
 
@@ -167,14 +168,8 @@ impl App {
         let profile = self.config.profile();
         let site = self.catalog.site();
         let text = match self.catalog.content() {
-            None => format!("Готовые сборки с {site}: ставятся новой сборкой — со всеми модами, настройками и ресурспаками."),
-            Some(c) => format!(
-                "{} с {site} для Minecraft {}{} — ставятся в сборку «{}»",
-                c.title(),
-                profile.game_version,
-                if c == Content::Mods { format!(" · {}", crate::app::loader_title(profile.loader())) } else { String::new() },
-                self.config.current_profile
-            ),
+            None => tr!("Готовые сборки с {0}: ставятся новой сборкой — со всеми модами, настройками и ресурспаками.", site),
+            Some(c) => tr!("{0} с {1} для Minecraft {2}{3} — ставятся в сборку «{4}»", c.title(), site, profile.game_version, if c == Content::Mods { format!(" · {}", crate::app::loader_title(profile.loader())) } else { String::new() }, self.config.current_profile),
         };
         ui_of(self).set_cat_subtitle(text.into());
     }
@@ -225,7 +220,7 @@ impl App {
 
     fn show_categories(&mut self, list: Vec<(String, String)>) {
         self.catalog.category_keys = list.iter().map(|(k, _)| k.clone()).collect();
-        let mut titles: Vec<SharedString> = vec!["Все категории".into()];
+        let mut titles: Vec<SharedString> = vec![tr!("Все категории").into()];
         titles.extend(list.iter().map(|(_, t)| SharedString::from(t.as_str())));
         let ui = ui_of(self);
         ui.set_cat_categories(ModelRc::new(VecModel::from(titles)));
@@ -345,7 +340,7 @@ impl App {
         let ui = ui_of(self);
         let shown = self.catalog.hits.len() as u64;
         ui.set_cat_found(if self.catalog.total > 0 {
-            format!("Найдено: {} · показано {shown}", format_count(self.catalog.total)).into()
+            tr!("Найдено: {0} · показано {1}", format_count(self.catalog.total), shown).into()
         } else {
             SharedString::new()
         });
@@ -398,7 +393,7 @@ impl App {
             title: hit.title.as_str().into(),
             author: hit.author.as_str().into(),
             description: hit.description.as_str().into(),
-            stats: format!("↓ {} · ♥ {} · обновлён {updated}", format_count(hit.downloads), format_count(hit.follows)).into(),
+            stats: tr!("↓ {0} · ♥ {1} · обновлён {2}", format_count(hit.downloads), format_count(hit.follows), updated).into(),
             categories: hit
                 .categories
                 .iter()
@@ -482,7 +477,7 @@ impl App {
         };
         let Some(dir) = self.content_dir_for(content) else {
             self.toast(
-                if content.per_world() { "Датапаки ставятся в мир — сначала создайте мир в игре" } else { "У сборки не указана папка игры" },
+                if content.per_world() { tr!("Датапаки ставятся в мир — сначала создайте мир в игре") } else { tr!("У сборки не указана папка игры") },
                 3,
             );
             return;
@@ -518,13 +513,13 @@ impl App {
                 self.catalog.installing.remove(&id);
                 self.refresh_hits();
                 let profile = self.config.profile();
-                self.toast(&format!("У «{title}» нет версии для Minecraft {} · {}", profile.game_version, profile.loader()), 2);
+                self.toast(&tr!("У «{0}» нет версии для Minecraft {1} · {2}", title, profile.game_version, profile.loader()), 2);
                 return;
             }
             Err(e) => {
                 self.catalog.installing.remove(&id);
                 self.refresh_hits();
-                self.toast(&format!("Не удалось подобрать версию «{title}»: {e:#}"), 3);
+                self.toast(&tr!("Не удалось подобрать версию «{0}»: {1}", title, format!("{:#}", e)), 3);
                 return;
             }
         };
@@ -541,9 +536,9 @@ impl App {
             let titles: Vec<&str> = manual.iter().map(|(n, _)| n.as_str()).collect();
             let urls: Vec<String> = manual.iter().map(|(_, u)| u.clone()).filter(|u| !u.is_empty()).collect();
             self.toast_with(
-                &format!("Автор разрешает скачивать только с сайта CurseForge: {}. Скачайте файл и положите в папку сборки.", titles.join(", ")),
+                &tr!("Автор разрешает скачивать только с сайта CurseForge: {0}. Скачайте файл и положите в папку сборки.", titles.join(", ")),
                 2,
-                "Открыть страницу",
+                tr!("Открыть страницу"),
                 20,
                 move |_| urls.iter().for_each(|u| ops::open(u)),
             );
@@ -554,12 +549,12 @@ impl App {
             return;
         }
         let deps = names[1..].join(", ");
-        let text = format!("Вместе с «{}» поставятся обязательные зависимости: {deps}.", names[0]);
+        let text = tr!("Вместе с «{0}» поставятся обязательные зависимости: {1}.", names[0], deps);
         let cancel_id = id.clone();
         self.confirm_or(
-            &format!("Установить {} файла?", plan.items.len()),
+            &tr!("Установить {0} файла?", plan.items.len()),
             &text,
-            "Установить",
+            tr!("Установить"),
             move |app| app.catalog_run_install(id, dir, plan, names),
             move |app| {
                 app.catalog.installing.remove(&cancel_id);
@@ -570,7 +565,7 @@ impl App {
 
     fn catalog_run_install(&mut self, id: String, dir: std::path::PathBuf, plan: catalog::Plan, names: Vec<String>) {
         let profile_name = self.config.current_profile.clone();
-        self.log(&format!("Установка из каталога: {} → {}", names.join(", "), dir.display()));
+        self.log(&tr!("Установка из каталога: {0} → {1}", names.join(", "), dir.display()));
         std::thread::spawn(move || {
             let client = Client::default();
             let outcomes = catalog::install(client.agent(), &plan.items, &names, &dir, &|_, _, _| {}, &AtomicBool::new(false));
@@ -590,9 +585,9 @@ impl App {
                     }
                 }
                 if failed.is_empty() {
-                    app.toast(&format!("Установлено: {}", ok.join(", ")), 1);
+                    app.toast(&tr!("Установлено: {0}", ok.join(", ")), 1);
                 } else {
-                    app.toast(&format!("Установлено: {}. Не удалось: {}", ok.len(), failed.join(", ")), 3);
+                    app.toast(&tr!("Установлено: {0}. Не удалось: {1}", ok.len(), failed.join(", ")), 3);
                 }
                 if app.config.current_profile == profile_name {
                     app.forget_results();
@@ -684,7 +679,7 @@ pub fn connect(ui: &AppWindow) {
     ui.on_cat_more(|| { with_app(|a| a.catalog_search(true)); });
     ui.on_cat_from_file(|| {
         with_app(|a| {
-            let file = rfd::FileDialog::new().set_title("Файл сборки").add_filter("Сборка Modrinth или CurseForge", &["mrpack", "zip"]).pick_file();
+            let file = rfd::FileDialog::new().set_title(tr!("Файл сборки")).add_filter(tr!("Сборка Modrinth или CurseForge"), &["mrpack", "zip"]).pick_file();
             if let Some(path) = file {
                 a.open_modpack_file(&path);
             }

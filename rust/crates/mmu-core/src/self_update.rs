@@ -167,9 +167,9 @@ pub fn check(agent: &ureq::Agent, current: &str) -> Result<Option<Release>> {
         .get(&url)
         .set("Accept", "application/vnd.github+json")
         .call()
-        .context("GitHub не ответил")?
+        .context(tr!("GitHub не ответил"))?
         .into_json()
-        .context("ответ GitHub")?;
+        .context(tr!("ответ GitHub"))?;
     Ok(pick_release(&releases, current))
 }
 
@@ -181,7 +181,7 @@ pub fn needs_check(last: f64, now: f64) -> bool {
 /// Первое слово файла .sha256 (формат sha256sum: «хэш  имя»).
 pub fn parse_checksum(text: &str) -> Result<String> {
     let value = text.split_whitespace().next().unwrap_or("").to_lowercase();
-    ensure!(value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()), "Некорректный файл контрольной суммы выпуска.");
+    ensure!(value.len() == 64 && value.chars().all(|c| c.is_ascii_hexdigit()), tr!("Некорректный файл контрольной суммы выпуска."));
     Ok(value)
 }
 
@@ -193,13 +193,13 @@ pub fn download(
     progress: &dyn Fn(u64, u64),
     cancelled: &AtomicBool,
 ) -> Result<PathBuf> {
-    let checksum = agent.get(&release.checksum_url).call().context("контрольная сумма не скачалась")?.into_string()?;
+    let checksum = agent.get(&release.checksum_url).call().context(tr!("контрольная сумма не скачалась"))?.into_string()?;
     let expected = parse_checksum(&checksum)?;
     fs::create_dir_all(folder)?;
     let target = folder.join(format!("ModUpdater-{}.exe", release.version));
     let part = target.with_extension("exe.part");
     let result = (|| -> Result<()> {
-        let response = agent.get(&release.exe_url).call().context("программа не скачалась")?;
+        let response = agent.get(&release.exe_url).call().context(tr!("программа не скачалась"))?;
         let total = response.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(release.size);
         let mut reader = response.into_reader();
         let mut file = fs::File::create(&part)?;
@@ -208,7 +208,7 @@ pub fn download(
         let mut done = 0u64;
         loop {
             if cancelled.load(AtomicOrdering::Relaxed) {
-                bail!("Обновление отменено");
+                bail!(tr!("Обновление отменено"));
             }
             let n = reader.read(&mut buf)?;
             if n == 0 {
@@ -223,8 +223,7 @@ pub fn download(
         drop(file);
         ensure!(
             hex::encode(hasher.finalize()) == expected,
-            "Контрольная сумма не совпала — файл повреждён при загрузке. Попробуйте ещё раз."
-        );
+            tr!("Контрольная сумма не совпала — файл повреждён при загрузке. Попробуйте ещё раз."));
         fs::rename(&part, &target)?;
         Ok(())
     })();
@@ -242,13 +241,13 @@ pub fn replace_executable(new_exe: &Path, current_exe: &Path) -> Result<PathBuf>
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         old = PathBuf::from(format!("{}.{stamp}{OLD_SUFFIX}", current_exe.display()));
     }
-    fs::rename(current_exe, &old).with_context(|| format!("не переименовывается {}", current_exe.display()))?;
+    fs::rename(current_exe, &old).with_context(|| tr!("не переименовывается {0}", current_exe.display()))?;
     let placed = fs::rename(new_exe, current_exe).or_else(|_| fs::copy(new_exe, current_exe).map(|_| {
         let _ = fs::remove_file(new_exe); // Папки на разных дисках — копируем
     }));
     if let Err(e) = placed {
         let _ = fs::rename(&old, current_exe); // Возвращаем как было
-        return Err(e).context("новая версия не поставилась на место старой");
+        return Err(e).context(tr!("новая версия не поставилась на место старой"));
     }
     Ok(old)
 }

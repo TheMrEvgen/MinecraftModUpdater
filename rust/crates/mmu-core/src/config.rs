@@ -83,7 +83,7 @@ impl Profile {
             "legacy" => "Legacy Launcher",
             "atlauncher" => "ATLauncher",
             "gdlauncher" => "GDLauncher",
-            _ => "Вручную",
+            _ => tr!("Вручную"),
         }
     }
 }
@@ -155,8 +155,8 @@ impl Config {
     }
 
     pub fn load_from(path: &Path) -> Result<Config> {
-        let raw = fs::read(path).with_context(|| format!("не читается {}", path.display()))?;
-        let mut config: Config = serde_json::from_slice(&raw).with_context(|| format!("повреждён {}", path.display()))?;
+        let raw = fs::read(path).with_context(|| tr!("не читается {0}", path.display()))?;
+        let mut config: Config = serde_json::from_slice(&raw).with_context(|| tr!("повреждён {0}", path.display()))?;
         config.normalize();
         Ok(config)
     }
@@ -195,7 +195,7 @@ impl Config {
     }
 
     pub fn profile_mut(&mut self) -> &mut Profile {
-        self.profiles.get_mut(&self.current_profile).expect("текущая сборка")
+        self.profiles.get_mut(&self.current_profile).expect(tr!("текущая сборка"))
     }
 
     pub fn setting_bool(&self, key: &str, default: bool) -> bool {
@@ -212,7 +212,7 @@ impl Config {
 
     /// Свободное имя сборки: «Имя», «Имя (2)»…
     pub fn unique_name(&self, base: &str) -> String {
-        let base = if base.trim().is_empty() { "Сборка" } else { base.trim() };
+        let base = if base.trim().is_empty() { tr!("Сборка") } else { base.trim() };
         if !self.profiles.contains_key(base) {
             return base.to_string();
         }

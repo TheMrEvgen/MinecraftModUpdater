@@ -44,7 +44,7 @@ impl FromStr for Loader {
             "quilt" => Ok(Loader::Quilt),
             "forge" => Ok(Loader::Forge),
             "neoforge" => Ok(Loader::NeoForge),
-            other => Err(format!("неизвестный загрузчик: {other}")),
+            other => Err(tr!("неизвестный загрузчик: {0}", other)),
         }
     }
 }
@@ -75,7 +75,7 @@ impl FromStr for Channel {
             "release" => Ok(Channel::Release),
             "beta" => Ok(Channel::Beta),
             "alpha" => Ok(Channel::Alpha),
-            other => Err(format!("неизвестный канал: {other}")),
+            other => Err(tr!("неизвестный канал: {0}", other)),
         }
     }
 }
@@ -101,13 +101,13 @@ pub enum Status {
 impl Status {
     pub fn title(self) -> &'static str {
         match self {
-            Status::NotChecked => "Не проверено",
-            Status::UpToDate => "Актуально",
-            Status::UpdateAvailable => "Есть обновление",
-            Status::WrongGame => "Не для этой версии",
-            Status::Duplicate => "Дубликат",
-            Status::NotFound => "Не найден",
-            Status::Required => "Не установлен",
+            Status::NotChecked => tr!("Не проверено"),
+            Status::UpToDate => tr!("Актуально"),
+            Status::UpdateAvailable => tr!("Есть обновление"),
+            Status::WrongGame => tr!("Не для этой версии"),
+            Status::Duplicate => tr!("Дубликат"),
+            Status::NotFound => tr!("Не найден"),
+            Status::Required => tr!("Не установлен"),
         }
     }
 }
@@ -239,10 +239,10 @@ impl ModEntry {
     /// Только для клиента / только для сервера / для обоих (по сведениям Modrinth).
     pub fn side(&self) -> Option<&'static str> {
         match (self.client_side.as_str(), self.server_side.as_str()) {
-            ("required" | "optional", "unsupported") => Some("только клиент"),
-            ("unsupported", "required" | "optional") => Some("только сервер"),
+            ("required" | "optional", "unsupported") => Some(tr!("только клиент")),
+            ("unsupported", "required" | "optional") => Some(tr!("только сервер")),
             ("", _) | (_, "") => None,
-            _ => Some("клиент и сервер"),
+            _ => Some(tr!("клиент и сервер")),
         }
     }
 }

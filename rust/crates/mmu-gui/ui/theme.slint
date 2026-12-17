@@ -2,6 +2,13 @@
 
 export global Theme {
     in-out property <bool> dark: true;
+    // Свой акцент (theme.ACCENTS): цвет и текст на нём для тёмной и светлой темы; false — изумрудный по умолчанию
+    in-out property <bool> custom-accent: false;
+    in-out property <color> accent-dark: #1bd96a;
+    in-out property <color> accent-light: #0ea65a;
+    in-out property <color> accent-text-dark: #03160b;
+    in-out property <color> accent-text-light: #ffffff;
+    property <color> custom: dark ? accent-dark : accent-light;
 
     out property <color> bg: dark ? #0f1115 : #f5f6f8;
     out property <color> sidebar: dark ? #0b0d11 : #eceef2;
@@ -13,15 +20,15 @@ export global Theme {
     out property <color> text: dark ? #e9ecf2 : #141821;
     out property <color> text-muted: dark ? #8f97ab : #5c6477;
     out property <color> text-faint: dark ? #5d6579 : #99a0b0;
-    out property <color> accent: dark ? #1bd96a : #0ea65a;
-    out property <color> accent-hover: dark ? #3ae583 : #12b866;
-    out property <color> accent-pressed: dark ? #14b558 : #0b8a4b;
-    out property <color> accent-text: dark ? #03160b : #ffffff;
+    out property <color> accent: custom-accent ? custom : dark ? #1bd96a : #0ea65a;
+    out property <color> accent-hover: custom-accent ? custom.brighter(0.12) : dark ? #3ae583 : #12b866;
+    out property <color> accent-pressed: custom-accent ? custom.darker(0.18) : dark ? #14b558 : #0b8a4b;
+    out property <color> accent-text: custom-accent ? (dark ? accent-text-dark : accent-text-light) : dark ? #03160b : #ffffff;
     out property <color> info: dark ? #5aa2ff : #2f6fdf;
     out property <color> warning: dark ? #f5a524 : #c27400;
     out property <color> danger: dark ? #f25f5c : #d63b3b;
     out property <color> success: dark ? #1bd96a : #0ea65a;
-    out property <color> selection: dark ? #18241e : #e3f5eb;
+    out property <color> selection: custom-accent ? surface.mix(custom, dark ? 0.86 : 0.88) : dark ? #18241e : #e3f5eb;
 
     out property <length> radius: 8px;
     out property <length> radius-lg: 12px;
