@@ -6,7 +6,7 @@ use std::io::{self, Read};
 use std::path::Path;
 
 use sha1::{Digest, Sha1};
-use sha2::Sha512;
+use sha2::{Sha256, Sha512};
 
 fn digest<D: Digest>(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
@@ -30,11 +30,19 @@ pub fn sha512(path: &Path) -> io::Result<String> {
     digest::<Sha512>(path)
 }
 
+/// SHA-256 (файлы выпусков GitHub).
+pub fn sha256(path: &Path) -> io::Result<String> {
+    digest::<Sha256>(path)
+}
+
 /// Совпадает ли файл с ожидаемыми хешами. Проверяется самый надёжный из известных (sha512, иначе sha1);
 /// без хешей файл считается верным — так же, как в Python-версии.
 pub fn verify(path: &Path, expected: &HashMap<String, String>) -> io::Result<bool> {
     if let Some(want) = expected.get("sha512") {
         return Ok(sha512(path)?.eq_ignore_ascii_case(want));
+    }
+    if let Some(want) = expected.get("sha256") {
+        return Ok(sha256(path)?.eq_ignore_ascii_case(want));
     }
     if let Some(want) = expected.get("sha1") {
         return Ok(sha1(path)?.eq_ignore_ascii_case(want));

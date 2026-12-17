@@ -48,15 +48,19 @@ pub struct Sources {
 
 impl Source for Sources {
     fn versions(&self, project_id: &str, game_version: &str, loaders: &[&str]) -> Result<Vec<Version>> {
-        if curseforge::is_curseforge(project_id) {
+        if crate::github::is_github(project_id) {
+            crate::github::project_versions(self.modrinth.agent(), project_id, game_version, loaders)
+        } else if curseforge::is_curseforge(project_id) {
             self.curseforge.versions(project_id, game_version, loaders)
         } else {
             self.modrinth.versions(project_id, game_version, loaders)
         }
     }
     fn projects(&self, ids: &[String]) -> Result<HashMap<String, Project>> {
-        let (cf, mr): (Vec<String>, Vec<String>) = ids.iter().cloned().partition(|i| curseforge::is_curseforge(i));
+        let (gh, ids): (Vec<String>, Vec<String>) = ids.iter().cloned().partition(|i| crate::github::is_github(i));
+        let (cf, mr): (Vec<String>, Vec<String>) = ids.into_iter().partition(|i| curseforge::is_curseforge(i));
         let mut out = if mr.is_empty() { HashMap::new() } else { self.modrinth.projects(&mr)? };
+        out.extend(gh.iter().map(|id| (id.clone(), crate::github::project(id))));
         if !cf.is_empty() && self.curseforge.available() {
             out.extend(self.curseforge.projects(&cf)?);
         }

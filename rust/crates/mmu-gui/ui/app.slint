@@ -259,6 +259,7 @@ component SettingsPage inherits Rectangle {
     in-out property <int> theme-index;
     in-out property <bool> auto-check;
     in-out property <bool> group-by-status;
+    in-out property <bool> expand-deps;
     in-out property <bool> details-on-select;
     in-out property <int> parallel-index;
     in property <string> version;
@@ -310,6 +311,12 @@ component SettingsPage inherits Rectangle {
                         hint: "«Обновления», «Актуальные»… при сортировке «Сначала важное»";
                         checked <=> root.group-by-status;
                         toggled(v) => { root.setting-toggled("group_by_status", v); }
+                    }
+                    SettingRow {
+                        title: "В дереве сразу раскрывать зависимости";
+                        hint: "Вид «Дерево» над списком модов";
+                        checked <=> root.expand-deps;
+                        toggled(v) => { root.setting-toggled("expand_dependencies", v); }
                     }
                     SettingRow {
                         title: "Открывать панель мода при выборе строки";
@@ -495,6 +502,7 @@ export component AppWindow inherits Window {
     in property <[string]> tags: ["Все метки"];
     in-out property <int> tag-index;
     in-out property <int> sort-index;
+    in-out property <int> view-index;
     in-out property <string> query;
     in property <bool> busy;
     in property <float> progress: -1;
@@ -543,6 +551,7 @@ export component AppWindow inherits Window {
     in-out property <int> theme-index;
     in-out property <bool> auto-check;
     in-out property <bool> group-by-status;
+    in-out property <bool> expand-deps;
     in-out property <bool> details-on-select;
     in-out property <int> parallel-index;
     in property <string> data-dir;
@@ -594,6 +603,8 @@ export component AppWindow inherits Window {
     callback query-changed(string);
     callback tag-chosen(int);
     callback sort-chosen(int);
+    callback view-chosen(int);
+    callback row-expand(string);
     callback check-all(bool);
     callback row-clicked(string);
     callback row-toggled(string, bool);
@@ -722,6 +733,7 @@ export component AppWindow inherits Window {
                 tags: root.tags;
                 tag-index <=> root.tag-index;
                 sort-index <=> root.sort-index;
+                view-index <=> root.view-index;
                 query <=> root.query;
                 busy: root.busy;
                 progress: root.progress;
@@ -749,6 +761,8 @@ export component AppWindow inherits Window {
                 query-changed(t) => { root.query-changed(t); }
                 tag-chosen(i) => { root.tag-chosen(i); }
                 sort-chosen(i) => { root.sort-chosen(i); }
+                view-chosen(i) => { root.view-chosen(i); }
+                row-expand(k) => { root.row-expand(k); }
                 check-all(v) => { root.check-all(v); }
                 row-clicked(k) => { root.row-clicked(k); }
                 row-toggled(k, v) => { root.row-toggled(k, v); }
@@ -817,6 +831,7 @@ export component AppWindow inherits Window {
                 theme-index <=> root.theme-index;
                 auto-check <=> root.auto-check;
                 group-by-status <=> root.group-by-status;
+                expand-deps <=> root.expand-deps;
                 details-on-select <=> root.details-on-select;
                 parallel-index <=> root.parallel-index;
                 version: root.version;

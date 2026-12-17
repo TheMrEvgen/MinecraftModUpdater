@@ -65,6 +65,8 @@ pub struct App {
     pub(crate) selected: Option<String>,
     pub(crate) category: Category,
     pub(crate) sort: Sort,
+    /// Вид «Дерево»: моды, у которых раскрытие переключено вручную (относительно настройки «сразу раскрывать»)
+    pub(crate) tree_toggled: HashSet<String>,
     pub(crate) query: String,
     pub(crate) tag_keys: Vec<String>,
     pub(crate) tag: Option<String>,
@@ -242,7 +244,8 @@ impl App {
             self.entries = entries.clone();
         } else {
             self.entries = match &dir {
-                Some(d) => scan::index_content(d, self.content, &|_| {}).unwrap_or_default(),
+                Some(d) => scan::index_content_with(d, self.content, mmu_core::cache::ScanCache::open_default().as_mut(), &|_| {})
+                    .unwrap_or_default(),
                 None => Vec::new(),
             };
         }
@@ -290,23 +293,52 @@ impl App {
         let ui = ui_of(self);
         let personal = self.personal();
         let group = self.config.setting_bool("group_by_status", true);
-        let rows = view::build_rows(&self.entries, &personal, self.category, &self.query, self.tag.as_deref(), self.sort, group);
+        let mode = self.view_mode();
+        ui.set_view_index(view::ViewMode::ALL.iter().position(|m| *m == mode).unwrap_or(0) as i32);
+        let rows = view::build_view(&self.entries, &personal, self.category, &self.query, self.tag.as_deref(), self.sort, group, mode);
         let project_type = self.content.project_type();
+        let expand_all = self.config.setting_bool("expand_dependencies", false);
+        let parents: HashSet<usize> = rows.iter().filter_map(|r| if let Row::Child { parent, .. } = r { Some(*parent) } else { None }).collect();
         let mut out = Vec::with_capacity(rows.len());
         let mut wanted_icons = Vec::new();
         for row in rows {
-            match row {
-                Row::Header { title, count } => out.push(ModRow { header: true, title: title.into(), count: count as i32, ..Default::default() }),
-                Row::Mod(i) => {
-                    let e = &self.entries[i];
-                    if let (Some(pid), Some(url)) = (&e.project_id, &e.icon_url) {
-                        if !self.icons.contains_key(pid) && !self.icons_requested.contains(pid) {
-                            wanted_icons.push((pid.clone(), url.clone()));
-                        }
-                    }
-                    out.push(self.row_of(e, &personal, project_type));
+            let (i, child) = match row {
+                Row::Header { title, count } => {
+                    out.push(ModRow { header: true, title: title.into(), count: count as i32, ..Default::default() });
+                    continue;
+                }
+                Row::Mod(i) => (i, None),
+                Row::Child { index, parent, kind, last } => (index, Some((parent, kind, last))),
+            };
+            let e = &self.entries[i];
+            if let Some((parent, _, _)) = &child {
+                let key = self.entries[*parent].row_key();
+                if expand_all == self.tree_toggled.contains(&key) {
+                    continue; // Мод свёрнут
                 }
             }
+            if let (Some(pid), Some(url)) = (&e.project_id, &e.icon_url) {
+                if !self.icons.contains_key(pid) && !self.icons_requested.contains(pid) {
+                    wanted_icons.push((pid.clone(), url.clone()));
+                }
+            }
+            let mut row = self.row_of(e, &personal, project_type);
+            match child {
+                Some((_, kind, last)) => {
+                    row.depth = 1;
+                    row.last = last;
+                    let what = view::dep_kind_title(&kind);
+                    if !what.is_empty() {
+                        row.subtitle = format!("{} зависимость · {}", capitalize(what), row.subtitle).trim_end_matches(" · ").into();
+                    }
+                }
+                None if mode == view::ViewMode::Tree && parents.contains(&i) => {
+                    row.expandable = true;
+                    row.expanded = expand_all != self.tree_toggled.contains(&e.row_key());
+                }
+                None => {}
+            }
+            out.push(row);
         }
         for (pid, url) in wanted_icons {
             self.icons_requested.insert(pid.clone());
@@ -398,6 +430,8 @@ impl App {
             manual: e.manual_url().is_some(),
             selected: self.selected.as_deref() == Some(e.row_key().as_str()),
             has_page: e.page_url(project_type).is_some(),
+            can_link_github: (self.content == Content::Mods && e.has_file() && e.status == mmu_core::Status::NotFound) || e.source() == "GitHub",
+            github: e.source() == "GitHub",
             ..Default::default()
         }
     }
@@ -520,6 +554,24 @@ impl App {
 
     pub fn set_tag(&mut self, index: usize) {
         self.tag = if index == 0 { None } else { self.tag_keys.get(index - 1).cloned() };
+        self.refresh_rows();
+    }
+
+    pub fn view_mode(&self) -> view::ViewMode {
+        view::ViewMode::from_key(self.config.settings.get("view_mode").and_then(|v| v.as_str()).unwrap_or("flat"))
+    }
+
+    pub fn set_view(&mut self, index: usize) {
+        let mode = view::ViewMode::ALL.get(index).copied().unwrap_or_default();
+        self.config.set_setting("view_mode", mode.key());
+        self.save_config();
+        self.refresh_rows();
+    }
+
+    pub fn row_expand(&mut self, key: &str) {
+        if !self.tree_toggled.remove(key) {
+            self.tree_toggled.insert(key.to_string());
+        }
         self.refresh_rows();
     }
 
@@ -760,6 +812,8 @@ impl App {
             }
             "disable" => self.toggle_disabled(&[e]),
             "delete" => self.confirm_delete(vec![e]),
+            "github-link" => self.github_link_open(&e),
+            "github-unlink" => self.github_unlink(&e),
             _ => {}
         }
     }
@@ -1184,7 +1238,8 @@ impl App {
     pub fn setting_toggled(&mut self, key: &str, value: bool) {
         self.config.set_setting(key, value);
         self.save_config();
-        if key == "group_by_status" {
+        if key == "group_by_status" || key == "expand_dependencies" {
+            self.tree_toggled.clear();
             self.refresh_rows();
         }
     }
@@ -1203,6 +1258,7 @@ impl App {
         });
         ui.set_auto_check(self.config.setting_bool("auto_check", true));
         ui.set_group_by_status(self.config.setting_bool("group_by_status", true));
+        ui.set_expand_deps(self.config.setting_bool("expand_dependencies", false));
         ui.set_details_on_select(self.config.setting_bool("details_on_select", true));
         let parallel = self.config.setting_i64("parallel_downloads", 3);
         ui.set_parallel_index(PARALLEL.iter().position(|p| *p == parallel).unwrap_or(2) as i32);
@@ -1330,6 +1386,7 @@ pub fn init(ui: &AppWindow) {
         selected: None,
         category: Category::All,
         sort: Sort::Status,
+        tree_toggled: HashSet::new(),
         query: String::new(),
         tag_keys: Vec::new(),
         tag: None,
@@ -1384,6 +1441,8 @@ pub fn init(ui: &AppWindow) {
     ui.on_query_changed(|q| { with_app(|a| a.set_query(&q)); });
     ui.on_tag_chosen(|i| { with_app(|a| a.set_tag(i as usize)); });
     ui.on_sort_chosen(|i| { with_app(|a| a.set_sort(i as usize)); });
+    ui.on_view_chosen(|i| { with_app(|a| a.set_view(i as usize)); });
+    ui.on_row_expand(|k| { with_app(|a| a.row_expand(&k)); });
     ui.on_check_all(|v| { with_app(|a| a.check_all(v)); });
     ui.on_row_clicked(|k| { with_app(|a| a.row_clicked(&k)); });
     ui.on_row_toggled(|k, v| { with_app(|a| a.row_toggled(&k, v)); });
@@ -1502,4 +1561,10 @@ pub fn open_path(path: &Path) {
             }
         }
     });
+}
+
+/// Первая буква — заглавная.
+pub(crate) fn capitalize(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }

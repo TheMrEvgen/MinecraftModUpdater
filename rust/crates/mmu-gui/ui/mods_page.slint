@@ -31,6 +31,14 @@ export struct ModRow {
     manual: bool,
     selected: bool,
     has-page: bool,
+    // Вид «Дерево»: 0 — мод, 1 — зависимость под ним
+    depth: int,
+    expandable: bool,
+    expanded: bool,
+    last: bool,
+    // GitHub: можно указать страницу / мод уже с GitHub
+    can-link-github: bool,
+    github: bool,
 }
 
 export struct DetailsData {
@@ -88,7 +96,9 @@ component ModRowView inherits Rectangle {
     in property <ModRow> data;
     in property <bool> show-checks: true;
     in property <bool> compact: false;
+    in property <bool> tree: false;
     callback clicked();
+    callback expand();
     callback toggled(bool);
     callback update();
     callback action(string);
@@ -121,6 +131,9 @@ component ModRowView inherits Rectangle {
             MenuItem { title: data.pinned ? "Открепить версию" : "Закрепить версию"; enabled: data.has-file; activated => { root.action("pin"); } }
             MenuItem { title: data.disabled ? "Включить" : "Выключить"; enabled: data.has-file; activated => { root.action("disable"); } }
             MenuSeparator { }
+            MenuItem { title: "Указать страницу на GitHub…"; enabled: data.can-link-github; activated => { root.action("github-link"); } }
+            MenuItem { title: "Отвязать от GitHub"; enabled: data.github; activated => { root.action("github-unlink"); } }
+            MenuSeparator { }
             MenuItem { title: "Удалить"; enabled: data.has-file; activated => { root.action("delete"); } }
         }
 
@@ -134,6 +147,30 @@ component ModRowView inherits Rectangle {
             padding-left: 14px;
             padding-right: 14px;
             spacing: 14px;
+            // Дерево: стрелка раскрытия у мода, отступ и ветка у зависимости
+            if root.tree && data.depth == 0: Rectangle {
+                width: 22px;
+                if data.expandable: Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 5px;
+                    background: arrow.has-hover ? Theme.surface3 : transparent;
+                    Text {
+                        text: data.expanded ? "▾" : "▸";
+                        color: Theme.text-muted;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    arrow := TouchArea { mouse-cursor: pointer; clicked => { root.expand(); } }
+                }
+            }
+            if root.tree && data.depth > 0: Rectangle {
+                width: 44px;
+                Rectangle { x: 10px; y: 0; width: 1px; height: data.last ? parent.height / 2 : parent.height; background: Theme.border-strong; }
+                Rectangle { x: 10px; y: parent.height / 2; width: 26px; height: 1px; background: Theme.border-strong; }
+            }
             if root.show-checks: Check {
                 y: (parent.height - self.height) / 2;
                 checked: data.checked;
@@ -340,6 +377,7 @@ export component ModsPage inherits Rectangle {
     in property <[string]> tags: ["Все метки"];
     in-out property <int> tag-index: 0;
     in-out property <int> sort-index: 0;
+    in-out property <int> view-index: 0;
     in-out property <string> query;
     in property <bool> busy;
     in property <float> progress: -1;
@@ -368,6 +406,8 @@ export component ModsPage inherits Rectangle {
     callback query-changed(string);
     callback tag-chosen(int);
     callback sort-chosen(int);
+    callback view-chosen(int);
+    callback row-expand(string);
     callback check-all(bool);
     callback row-clicked(string);
     callback row-toggled(string, bool);
@@ -521,6 +561,13 @@ export component ModsPage inherits Rectangle {
             ComboBox { horizontal-stretch: 0; width: 190px; model: root.tags; current-index <=> root.tag-index; selected => { root.tag-chosen(self.current-index); } }
             ComboBox {
                 horizontal-stretch: 0;
+                width: 150px;
+                model: ["Все", "Только мои", "Дерево"];
+                current-index <=> root.view-index;
+                selected => { root.view-chosen(self.current-index); }
+            }
+            ComboBox {
+                horizontal-stretch: 0;
                 width: 210px;
                 model: ["Сначала важное", "По имени", "Недавно обновлённые", "По размеру"];
                 current-index <=> root.sort-index;
@@ -538,7 +585,9 @@ export component ModsPage inherits Rectangle {
                 if root.rows.length > 0: ListView {
                     for row in root.rows: ModRowView {
                         data: row;
+                        tree: root.view-index == 2;
                         compact: root.details-visible;
+                        expand => { root.row-expand(row.key); }
                         clicked => { root.row-clicked(row.key); }
                         toggled(v) => { root.row-toggled(row.key, v); }
                         update => { root.row-update(row.key); }

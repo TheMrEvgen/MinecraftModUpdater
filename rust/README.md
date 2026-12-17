@@ -74,7 +74,7 @@ Python-версия (с 3.9.x, `rust_migration.py`) сама показывае�
 - [x] сборки CurseForge (.zip): карты, датапаки, файлы «только с сайта» (тот же файл с Modrinth, похожий на выбор, «Загрузки»);
 - [x] CurseForge как источник модов и в каталоге; недостающие и несовместимые зависимости, конфликты версий, дубли из двух каталогов;
 - [x] перенос сборки в другой лаунчер, сервер из сборки, экспорт; установка в Minecraft Launcher, Modrinth App и CurseForge App;
-- [ ] GitHub как источник модов, вид «дерево», кэш;
+- [x] GitHub как источник модов, вид «дерево», кэш;
 - [ ] аргументы Python-версии: `--uninstall` (удаление из «Установки программ»), ссылки `modupdater://` —
       сейчас только показывается уведомление (.mrpack двойным щелчком уже открывает окно установки);
 - [ ] самообновление по выпускам `rust-v*` и удаление `ModUpdater.exe.old`, оставшегося после перехода;
@@ -89,7 +89,10 @@ Python-версия (с 3.9.x, `rust_migration.py`) сама показывае�
 | `scanner.read_mod_metadata` | `mmu-core::jar` | ✅ Fabric, Quilt, Forge, NeoForge, MANIFEST.MF |
 | хеши, проверка файлов | `mmu-core::hash` | ✅ |
 | запросы Modrinth | `mmu-core::modrinth` | ✅ по хешам, последние версии, проекты |
-| `scanner.scan_mods` | `mmu-core::scan` | 🟡 статусы, дубликаты, «Не для этой версии»; нет зависимостей, кэша |
+| `scanner.scan_mods` | `mmu-core::scan` | ✅ статусы, дубликаты, зависимости, «Не для этой версии», CurseForge, GitHub |
+| `ModCache` | `mmu-core::cache` | ✅ SQLite: файлы, отпечатки CurseForge, ответы Modrinth (свой файл `scan_cache.db`) |
+| `github_source` | `mmu-core::github` | ✅ выпуски, ETag-кэш, лимит запросов, ручные связи `github_links.json` |
+| `view_model` | `mmu-core::view` | ✅ группы, фильтры, метки, виды «Все» / «Только мои» / «Дерево» |
 | `updater` (журнал, откат) | `mmu-core::transaction` | ✅ |
 | `updater.install_mod` | `mmu-core::install` | ✅ параллельное скачивание, проверка хеша, возврат при сбое |
 | `game_detection` | `mmu-core::detect` | ✅ Prism (mmc-pack.json), папка versions |

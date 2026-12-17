@@ -5,7 +5,9 @@
 //! - [`hash`] — `mod_updater_logic.get_file_hash`, `verify_file_hashes`
 //! - [`modrinth`] — запросы к Modrinth из `mod_updater_logic`
 //! - [`curseforge`] — `curseforge.py` (второй источник модов, отпечатки файлов)
-//! - [`scan`] — `scanner.scan_mods` (пока без зависимостей, CurseForge и GitHub)
+//! - [`scan`] — `scanner.scan_mods` (Modrinth, CurseForge и GitHub, зависимости)
+//! - [`github`] — `github_source.py` (выпуски GitHub как третий источник)
+//! - [`cache`] — `ModCache` (кэш сканирования в `mod_cache.db`)
 //! - [`transaction`] — `updater.UpdateTransaction` и откат; формат бэкапов тот же,
 //!   поэтому Python-версия видит и откатывает изменения, сделанные Rust-версией, и наоборот
 //! - [`install`] — `updater.install_mod`, `mod_updater_logic.download_file`
@@ -23,12 +25,14 @@
 //!   [`server`] — `server_pack.py` и `modpack_server.py`
 //! - [`java`] — часть `java_check.py`, [`loaders`] — версии загрузчиков, [`process`] — процессы и Корзина
 
+pub mod cache;
 pub mod catalog;
 pub mod config;
 pub mod content;
 pub mod curseforge;
 pub mod detect;
 pub mod exporters;
+pub mod github;
 pub mod hash;
 pub mod install;
 pub mod jar;

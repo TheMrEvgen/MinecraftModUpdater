@@ -11,9 +11,11 @@ use anyhow::{Context, Result};
 
 use serde_json::Value;
 
+use crate::cache::{self, FileRecord, ScanCache};
 use crate::catalog;
 use crate::content::Content;
 use crate::curseforge;
+use crate::github;
 use crate::hash;
 use crate::jar;
 use crate::model::{Channel, Loader, ModEntry, Status};
@@ -86,22 +88,70 @@ pub fn index_local(mods_dir: &Path, progress: &dyn Fn(&str)) -> Result<Vec<ModEn
 
 /// Локальные сведения о файлах любого типа контента, без сети.
 pub fn index_content(dir: &Path, content: Content, progress: &dyn Fn(&str)) -> Result<Vec<ModEntry>> {
+    index_content_with(dir, content, None, progress)
+}
+
+/// То же с кэшем: SHA-1 и метаданные неизменённых файлов (тот же размер и время) берутся из него.
+pub fn index_content_with(
+    dir: &Path,
+    content: Content,
+    mut cache: Option<&mut ScanCache>,
+    progress: &dyn Fn(&str),
+) -> Result<Vec<ModEntry>> {
     let files = list_files(dir, content)?;
+    let known = cache.as_ref().map(|c| c.files_in(dir)).unwrap_or_default();
     let total = files.len();
-    let mut out = Vec::with_capacity(total);
-    for (i, path) in files.into_iter().enumerate() {
-        let file_name = path.file_name().unwrap().to_string_lossy().into_owned();
-        progress(&format!("Чтение файлов {}/{}: {}", i + 1, total, file_name));
-        let meta = if content == Content::Mods {
-            jar::read_meta(&path)
-        } else {
-            let name = jar::enabled_name(&file_name);
-            jar::JarMeta { name: name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name).to_string(), ..Default::default() }
+    let mut records: Vec<Option<FileRecord>> = Vec::with_capacity(total);
+    let mut fresh: Vec<usize> = Vec::new();
+    for (i, path) in files.iter().enumerate() {
+        let Ok(stat) = fs::metadata(path) else {
+            records.push(None);
+            continue;
         };
-        let sha1 = hash::sha1(&path).with_context(|| format!("не читается {file_name}"))?;
+        let (size, mtime) = (stat.len(), cache::mtime_ns(&stat));
+        match known.get(path).filter(|r| r.size == size && r.mtime_ns == mtime) {
+            Some(r) => records.push(Some(r.clone())),
+            None => {
+                records.push(Some(FileRecord { size, mtime_ns: mtime, sha1: String::new(), meta: Default::default() }));
+                fresh.push(i);
+            }
+        }
+    }
+    if !fresh.is_empty() {
+        progress(&format!("Чтение {} новых или изменённых файлов из {}…", fresh.len(), total));
+        let read = parallel_map(&fresh, 4, |&i| {
+            let path = &files[i];
+            let file_name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let meta = if content == Content::Mods {
+                jar::read_meta(path)
+            } else {
+                let name = jar::enabled_name(&file_name);
+                jar::JarMeta { name: name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name).to_string(), ..Default::default() }
+            };
+            hash::sha1(path).map(|sha1| (sha1, meta)).with_context(|| format!("не читается {file_name}"))
+        });
+        let mut new_records = Vec::new();
+        for (&i, result) in fresh.iter().zip(read) {
+            let (sha1, meta) = result?;
+            let record = records[i].as_mut().unwrap();
+            record.sha1 = sha1;
+            record.meta = meta;
+            new_records.push((files[i].clone(), record.clone()));
+        }
+        if let Some(cache) = cache.as_mut() {
+            let _ = cache.put_files(&new_records);
+        }
+    }
+    if let Some(cache) = cache.as_mut() {
+        let _ = cache.forget_missing(dir, &files);
+    }
+    let mut out = Vec::with_capacity(total);
+    for (path, record) in files.into_iter().zip(records) {
+        let Some(FileRecord { size, sha1, meta, .. }) = record else { continue };
+        let file_name = path.file_name().unwrap().to_string_lossy().into_owned();
         out.push(ModEntry {
             disabled: jar::is_disabled(&file_name),
-            size: fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
+            size,
             date: file_date(&path),
             file_name,
             name: meta.name,
@@ -110,18 +160,8 @@ pub fn index_content(dir: &Path, content: Content, progress: &dyn Fn(&str)) -> R
             project_id: meta.modrinth_id,
             mod_ids: meta.ids,
             jar_urls: meta.urls,
-            slug: None,
-            description: String::new(),
-            client_side: String::new(),
-            server_side: String::new(),
-            categories: Vec::new(),
-            project_updated: String::new(),
-            icon_url: None,
-            installed: None,
-            latest: None,
+            description: meta.description,
             status: Status::NotChecked,
-            reason: None,
-            duplicate_of: None,
             path,
             ..Default::default()
         });
@@ -262,7 +302,8 @@ fn apply_project(entry: &mut ModEntry, project: &Project) {
 /// Полная проверка: файлы → Modrinth → CurseForge → обновления, зависимости, статусы.
 pub fn scan(mods_dir: &Path, options: &ScanOptions, client: &Client, progress: &dyn Fn(&str)) -> Result<ScanReport> {
     let cf = curseforge::Client::default();
-    scan_with(mods_dir, options, client, cf.available().then_some(&cf), progress)
+    let mut cache = ScanCache::open_default();
+    scan_with(mods_dir, options, client, cf.available().then_some(&cf), cache.as_mut(), progress)
 }
 
 pub fn scan_with(
@@ -270,9 +311,10 @@ pub fn scan_with(
     options: &ScanOptions,
     client: &Client,
     cf: Option<&curseforge::Client>,
+    mut cache: Option<&mut ScanCache>,
     progress: &dyn Fn(&str),
 ) -> Result<ScanReport> {
-    let mut entries = index_content(mods_dir, options.content, progress)?;
+    let mut entries = index_content_with(mods_dir, options.content, cache.as_deref_mut(), progress)?;
     let mut report = ScanReport::default();
     if entries.is_empty() {
         return Ok(report);
@@ -282,7 +324,22 @@ pub fn scan_with(
 
     progress(&format!("Запрос сведений о {} файлах с Modrinth…", entries.len()));
     let hashes: Vec<String> = entries.iter().map(|e| e.sha1.clone()).collect();
-    let installed = client.versions_by_hashes(&hashes).context("Modrinth не ответил — проверьте интернет")?;
+    // Modrinth недоступен — показываем то, что запомнили при прошлых проверках
+    let installed = match client.versions_by_hashes(&hashes) {
+        Ok(found) => {
+            if let Some(cache) = cache.as_mut() {
+                let _ = cache.put_versions(&found);
+            }
+            found
+        }
+        Err(e) => match cache.as_ref().map(|c| c.versions(&hashes)).filter(|v| !v.is_empty()) {
+            Some(known) => {
+                report.warnings.push(format!("Modrinth не ответил — показаны сведения прошлой проверки ({e:#})"));
+                known
+            }
+            None => return Err(e).context("Modrinth не ответил — проверьте интернет"),
+        },
+    };
     for entry in &mut entries {
         entry.status = Status::NotFound;
         if let Some(version) = installed.get(&entry.sha1) {
@@ -419,7 +476,23 @@ pub fn scan_with(
 
     // Не нашлись на Modrinth — спрашиваем CurseForge
     if let Some(cf) = cf {
-        curseforge_entries(&mut entries, options, cf, &mut missing, &mut report, progress);
+        curseforge_entries(&mut entries, options, cf, cache, &mut missing, &mut report, progress);
+    }
+
+    // Нет ни на Modrinth, ни на CurseForge — ищем выпуски на GitHub (по ссылке из jar или указанной вручную)
+    if options.content == Content::Mods {
+        let mut cache = github::Cache::open(&github::cache_path());
+        let warnings = github::apply_to_scan(
+            &mut entries,
+            client.agent(),
+            &mut cache,
+            &github::load_links(),
+            &options.game_version,
+            Some(options.loader.as_str()).filter(|l| !l.is_empty()),
+            options.channel.version_types(),
+            progress,
+        );
+        report.warnings.extend(warnings);
     }
 
     if has_deps {
@@ -474,6 +547,7 @@ fn curseforge_entries(
     entries: &mut [ModEntry],
     options: &ScanOptions,
     cf: &curseforge::Client,
+    cache: Option<&mut ScanCache>,
     missing: &mut Vec<Missing>,
     report: &mut ScanReport,
     progress: &dyn Fn(&str),
@@ -483,11 +557,24 @@ fn curseforge_entries(
         return;
     }
     progress(&format!("Ищем {} модов на CurseForge…", unknown.len()));
+    // Отпечатки неизменённых файлов — из кэша (MurmurHash2 по всему файлу считается долго)
+    let sha1s: Vec<String> = unknown.iter().map(|&i| entries[i].sha1.clone()).collect();
+    let known = cache.as_ref().map(|c| c.fingerprints(&sha1s)).unwrap_or_default();
+    let mut computed: HashMap<String, u32> = HashMap::new();
     let mut prints: HashMap<u32, usize> = HashMap::new();
     for &i in &unknown {
-        if let Ok(fp) = curseforge::file_fingerprint(&entries[i].path) {
+        let fp = match known.get(&entries[i].sha1) {
+            Some(&fp) => Some(fp),
+            None => curseforge::file_fingerprint(&entries[i].path).ok().inspect(|&fp| {
+                computed.insert(entries[i].sha1.clone(), fp);
+            }),
+        };
+        if let Some(fp) = fp {
             prints.insert(fp, i);
         }
+    }
+    if let Some(cache) = cache {
+        let _ = cache.put_fingerprints(&computed);
     }
     let keys: Vec<u32> = prints.keys().copied().collect();
     let (matches, mods) = match cf.match_fingerprints(&keys).and_then(|m| {

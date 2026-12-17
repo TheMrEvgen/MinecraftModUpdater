@@ -9,7 +9,7 @@ use mmu_core::catalog::{self, Source, Sources};
 use mmu_core::config::{self, Profile};
 use mmu_core::modrinth::{Client, Version};
 use mmu_core::view::format_size;
-use mmu_core::{curseforge, exporters, java, loaders, modpack, modpack_maint as maint, ops, server, transfer, Content, ModEntry};
+use mmu_core::{curseforge, exporters, github, java, loaders, modpack, modpack_maint as maint, ops, server, transfer, Content, ModEntry};
 use serde_json::Value;
 use slint::{ModelRc, SharedString, VecModel};
 
@@ -20,6 +20,8 @@ enum TextMode {
     Share(Value),
     ServerJson(Value),
     Import,
+    /// Ручная связь мода с репозиторием GitHub: ключ связи
+    GithubLink(String),
 }
 
 #[derive(Default)]
@@ -331,7 +333,7 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn text_dialog(&mut self, mode: TextMode, caption: &str, title: &str, text: &str, value: &str, check: &str, checked: bool, ok: &str) {
         let ui = ui_of(self);
-        ui.set_td_read_only(!matches!(mode, TextMode::Import));
+        ui.set_td_read_only(!matches!(mode, TextMode::Import | TextMode::GithubLink(_)));
         ui.set_td_caption(caption.into());
         ui.set_td_title(title.into());
         ui.set_td_text(text.into());
@@ -403,6 +405,41 @@ impl App {
         );
     }
 
+    // ------------------------------------------------------------------ GitHub
+
+    /// «Указать страницу на GitHub…»: мод, которого нет в каталогах, будет обновляться из выпусков репозитория.
+    pub fn github_link_open(&mut self, e: &ModEntry) {
+        let key = github::entry_link_key(e);
+        let current = github::load_links()
+            .get(&key)
+            .filter(|r| !r.is_empty())
+            .cloned()
+            .or_else(|| e.project_id.as_deref().filter(|p| github::is_github(p)).map(|p| github::repo_of(p).to_string()))
+            .or_else(|| github::repo_from_urls(&e.jar_urls));
+        self.text_dialog(
+            TextMode::GithubLink(key),
+            "Страница на GitHub",
+            &e.name.clone(),
+            "Вставьте адрес репозитория мода (https://github.com/владелец/репозиторий). \
+             Программа будет брать обновления из его выпусков (Releases), как с Modrinth.",
+            &current.map(|r| github::page_url(&r)).unwrap_or_default(),
+            "",
+            false,
+            "Связать",
+        );
+    }
+
+    /// «Отвязать от GitHub»: и по ссылке из метаданных мода больше не искать.
+    pub fn github_unlink(&mut self, e: &ModEntry) {
+        match github::set_link(&github::entry_link_key(e), Some("")) {
+            Ok(()) => {
+                self.toast(&format!("«{}» больше не проверяется на GitHub", e.name), 1);
+                self.check();
+            }
+            Err(err) => self.toast(&format!("Не удалось сохранить: {err:#}"), 3),
+        }
+    }
+
     pub fn text_check_toggled(&mut self, checked: bool) {
         let ui = ui_of(self);
         match self.tools.text.as_mut() {
@@ -465,6 +502,22 @@ impl App {
                     })();
                     post(move |app| app.import_resolved(result));
                 });
+            }
+            Some(TextMode::GithubLink(key)) => {
+                let text = ui.get_td_value().trim().to_string();
+                let Some(repo) = github::parse_repo(&text) else {
+                    ui.set_td_error("Не похоже на адрес репозитория: нужна ссылка вида https://github.com/владелец/репозиторий".into());
+                    self.tools.text = Some(TextMode::GithubLink(key));
+                    return;
+                };
+                self.text_cancel();
+                match github::set_link(&key, Some(&repo)) {
+                    Ok(()) => {
+                        self.toast(&format!("Мод связан с {repo} — проверяю выпуски на GitHub…"), 1);
+                        self.check();
+                    }
+                    Err(e) => self.toast(&format!("Не удалось сохранить связь: {e:#}"), 3),
+                }
             }
             other => {
                 self.tools.text = other;
