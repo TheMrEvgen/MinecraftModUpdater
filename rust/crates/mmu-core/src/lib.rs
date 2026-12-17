@@ -7,6 +7,8 @@
 //! - [`curseforge`] — `curseforge.py` (второй источник модов, отпечатки файлов)
 //! - [`scan`] — `scanner.scan_mods` (Modrinth, CurseForge и GitHub, зависимости)
 //! - [`github`] — `github_source.py` (выпуски GitHub как третий источник)
+//! - [`snapshots`] — снимки сборки из `updater.py`, [`crash`] — `crash_analysis.py`,
+//!   [`bisect`] — `bisect_session.py`, [`game`] — наблюдение из `game_runner.py` и `launch_history.py`
 //! - [`self_update`] — `self_update.py` для выпусков `rust-v*`
 //! - [`installer`] — `installer.py` (ярлыки, «Установка программ», .mrpack и ссылки `modupdater://`, удаление)
 //! - [`cache`] — `ModCache` (кэш сканирования в `mod_cache.db`)
@@ -27,13 +29,16 @@
 //!   [`server`] — `server_pack.py` и `modpack_server.py`
 //! - [`java`] — часть `java_check.py`, [`loaders`] — версии загрузчиков, [`process`] — процессы и Корзина
 
+pub mod bisect;
 pub mod cache;
 pub mod catalog;
 pub mod config;
 pub mod content;
+pub mod crash;
 pub mod curseforge;
 pub mod detect;
 pub mod exporters;
+pub mod game;
 pub mod github;
 pub mod hash;
 pub mod install;
@@ -55,6 +60,7 @@ pub mod process;
 pub mod scan;
 pub mod self_update;
 pub mod server;
+pub mod snapshots;
 pub mod stats;
 pub mod transaction;
 pub mod transfer;

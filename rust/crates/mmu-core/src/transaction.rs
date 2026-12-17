@@ -51,7 +51,7 @@ pub fn safe_file_name(name: &str) -> Result<String> {
 }
 
 /// Новая папка `path` (или `path_2`, `path_3`…, если имя занято).
-fn make_unique_dir(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn make_unique_dir(path: &Path) -> io::Result<PathBuf> {
     let mut candidate = path.to_path_buf();
     let mut counter = 2;
     loop {

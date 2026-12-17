@@ -2,7 +2,7 @@
 
 import { ComboBox, TextEdit } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { Btn, Card, Field, Check } from "widgets.slint";
+import { Btn, Card, Field, Check, Icon } from "widgets.slint";
 
 export component TransferDialog inherits Rectangle {
     in property <string> source-name;
@@ -113,6 +113,91 @@ export component TextDialog inherits Rectangle {
                 if root.read-only: Btn { text: "Скопировать"; has-icon: true; icon: @image-url("icons/copy.svg"); clicked => { root.copy(); } }
                 Btn { text: root.ok-text == "" ? "Закрыть" : "Отмена"; clicked => { root.cancel(); } }
                 if root.ok-text != "": Btn { kind: 1; text: root.ok-text; clicked => { root.ok(); } }
+            }
+        }
+    }
+}
+
+export struct CrashSuspect {
+    key: string,
+    name: string,
+    reasons: string,
+    disabled: bool,
+}
+
+// Разбор вылета: файл отчёта, главное из него, причина не в модах и подозреваемые моды
+export component CrashDialog inherits Rectangle {
+    in property <[string]> files;
+    in-out property <int> file-index;
+    in property <string> summary;
+    in property <[string]> fixes;
+    in property <[CrashSuspect]> suspects;
+    in property <bool> busy;
+    callback file-chosen(int);
+    callback suspect-action(string, string);
+    callback open-file();
+    callback bisect();
+    callback close();
+
+    background: #00000099;
+    TouchArea { }
+
+    Card {
+        width: 660px;
+        height: min(layout.preferred-height, root.height - 40px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        layout := VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+            Text { text: "Разбор вылета"; color: Theme.text; font-size: 20px; font-weight: 700; }
+            if root.files.length == 0: Text {
+                text: "Краш-репортов и логов не найдено — запустите игру, чтобы она создала отчёт.";
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+            if root.files.length > 0: HorizontalLayout {
+                spacing: 8px;
+                ComboBox { horizontal-stretch: 1; model: root.files; current-index <=> root.file-index; selected => { root.file-chosen(self.current-index); } }
+                Btn { has-icon: true; icon: @image-url("icons/file_text.svg"); text: "Открыть файл"; clicked => { root.open-file(); } }
+            }
+            if root.busy: Text { text: "Читаю отчёт…"; color: Theme.text-muted; }
+            if root.summary != "": TextEdit {
+                height: 110px;
+                text: root.summary;
+                read-only: true;
+                wrap: word-wrap;
+                font-size: 12px;
+            }
+            for fix in root.fixes: HorizontalLayout {
+                spacing: 8px;
+                Icon { source: @image-url("icons/alert.svg"); tint: Theme.warning; width: 16px; height: 16px; y: 2px; }
+                Text { text: fix; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            if root.files.length > 0 && !root.busy: Text {
+                text: root.suspects.length > 0 ? "Подозреваемые моды" : "Моды в ошибке не упоминаются — найдите виновника поиском проблемного мода.";
+                color: Theme.text-muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            for s in root.suspects: HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text { text: s.name; color: s.disabled ? Theme.text-faint : Theme.text; font-weight: 600; overflow: elide; }
+                    Text { text: s.reasons; color: Theme.text-muted; font-size: 12px; overflow: elide; }
+                }
+                Btn { text: "Показать"; clicked => { root.suspect-action(s.key, "show"); } }
+                Btn { text: s.disabled ? "Включить" : "Выключить"; clicked => { root.suspect-action(s.key, "disable"); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                padding-top: 8px;
+                alignment: end;
+                Btn { has-icon: true; icon: @image-url("icons/box_search.svg"); text: "Найти проблемный мод…"; clicked => { root.bisect(); } }
+                Btn { kind: 1; text: "Закрыть"; clicked => { root.close(); } }
             }
         }
     }

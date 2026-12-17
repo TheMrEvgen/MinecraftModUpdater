@@ -393,6 +393,9 @@ export component ModsPage inherits Rectangle {
     in property <string> empty-text;
     in property <string> banner;
     in property <int> banner-tone: 2;
+    // Поиск проблемного мода: текст шага и найден ли виновник
+    in property <string> bisect-text;
+    in property <bool> bisect-done;
 
     callback edit-profile();
     callback play();
@@ -419,6 +422,7 @@ export component ModsPage inherits Rectangle {
     callback bulk(string);
     callback more(string);
     callback close-banner();
+    callback bisect(string);
 
     background: Theme.bg;
 
@@ -526,6 +530,25 @@ export component ModsPage inherits Rectangle {
                     Icon { source: @image-url("icons/x.svg"); tint: Theme.text-muted; width: 14px; height: 14px; }
                     bx := TouchArea { mouse-cursor: pointer; clicked => { root.close-banner(); } }
                 }
+            }
+        }
+
+        if root.bisect-text != "": Rectangle {
+            border-radius: Theme.radius;
+            background: Theme.tone(root.bisect-done ? 1 : 0).transparentize(88%);
+            border-width: 1px;
+            border-color: Theme.tone(root.bisect-done ? 1 : 0).transparentize(60%);
+            HorizontalLayout {
+                padding: 10px;
+                padding-left: 12px;
+                spacing: 8px;
+                Icon { source: @image-url("icons/box_search.svg"); tint: Theme.tone(root.bisect-done ? 1 : 0); y: 6px; }
+                Text { text: root.bisect-text; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                if !root.bisect-done: Btn { kind: 1; text: "Проблема осталась"; clicked => { root.bisect("yes"); } }
+                if !root.bisect-done: Btn { text: "Проблемы нет"; clicked => { root.bisect("no"); } }
+                if !root.bisect-done: Btn { kind: 2; text: "Прервать"; clicked => { root.bisect("cancel"); } }
+                if root.bisect-done: Btn { kind: 1; text: "Выключить его"; clicked => { root.bisect("keep"); } }
+                if root.bisect-done: Btn { text: "Вернуть всё"; clicked => { root.bisect("restore"); } }
             }
         }
 
@@ -658,6 +681,10 @@ export component ModsPage inherits Rectangle {
                 MenuRow { text: "Перечитать папку"; icon: @image-url("icons/refresh.svg"); clicked => { root.more("reread"); } }
                 MenuRow { text: "Открыть папку"; icon: @image-url("icons/folder.svg"); clicked => { root.open-folder(); } }
                 MenuRow { text: "История изменений"; icon: @image-url("icons/history.svg"); clicked => { root.more("history"); } }
+                MenuRow { text: "Создать снимок сборки"; icon: @image-url("icons/camera.svg"); clicked => { root.more("snapshot"); } }
+                Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+                MenuRow { text: "Разобрать вылет…"; icon: @image-url("icons/bug.svg"); clicked => { root.more("crash"); } }
+                MenuRow { text: "Найти проблемный мод…"; icon: @image-url("icons/box_search.svg"); clicked => { root.more("bisect"); } }
                 Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
                 MenuRow { text: "Поделиться списком модов…"; icon: @image-url("icons/share.svg"); clicked => { root.more("share"); } }
                 MenuRow { text: "Импортировать строку сборки…"; icon: @image-url("icons/import.svg"); clicked => { root.more("import"); } }

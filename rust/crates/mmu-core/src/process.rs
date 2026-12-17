@@ -15,6 +15,25 @@ pub fn no_window(command: &mut Command) -> &mut Command {
     command
 }
 
+/// Открыт ли файл другой программой (Java держит jar модов открытыми, пока идёт игра).
+/// Файл не трогается: пробуем открыть его без совместного доступа.
+pub fn file_in_use(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const ERROR_SHARING_VIOLATION: i32 = 32;
+        match std::fs::OpenOptions::new().read(true).share_mode(0).open(path) {
+            Ok(_) => false,
+            Err(e) => e.raw_os_error() == Some(ERROR_SHARING_VIOLATION),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 /// Запущена ли хоть одна программа из `names` (имена .exe в нижнем регистре). Не Windows — false.
 pub fn processes_running(names: &[&str]) -> bool {
     if !cfg!(windows) {

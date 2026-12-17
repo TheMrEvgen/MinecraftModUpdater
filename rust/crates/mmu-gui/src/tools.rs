@@ -64,7 +64,7 @@ fn names_list(names: &[String], limit: usize) -> String {
 
 impl App {
     /// Моды текущей сборки (последняя проверка или прочитанное с диска).
-    fn mod_entries(&self) -> Vec<ModEntry> {
+    pub(crate) fn mod_entries(&self) -> Vec<ModEntry> {
         let key = (self.config.current_profile.clone(), Content::Mods);
         match self.results.get(&key) {
             Some(entries) => entries.clone(),

@@ -4,6 +4,7 @@
 
 mod app;
 mod catalog;
+mod gameplay;
 mod icons;
 mod instance;
 mod links;

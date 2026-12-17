@@ -96,6 +96,7 @@ pub struct App {
     /// Перенос в другой лаунчер и строка сборки
     pub(crate) tools: crate::tools::ToolsState,
     pub(crate) app_update: crate::updates::UpdateState,
+    pub(crate) game: crate::gameplay::GameState,
 }
 
 /// Что сделать по кнопке уведомления.
@@ -187,7 +188,7 @@ impl App {
         content.path(&game, world.as_deref())
     }
 
-    fn content_dir(&self) -> Option<PathBuf> {
+    pub(crate) fn content_dir(&self) -> Option<PathBuf> {
         let game = self.game_dir();
         if self.config.profile().mods_path.is_empty() {
             return None;
@@ -383,6 +384,7 @@ impl App {
             String::new()
         };
         ui.set_banner(banner.into());
+        self.refresh_bisect_banner();
         self.refresh_details();
         if ui.get_page() == 3 {
             self.refresh_stats();
@@ -593,7 +595,7 @@ impl App {
         self.open_profile();
     }
 
-    fn store_results(&mut self) {
+    pub(crate) fn store_results(&mut self) {
         let key = self.result_key();
         if self.checked_at.contains(&key) {
             self.results.insert(key, self.entries.clone());
@@ -718,6 +720,9 @@ impl App {
             return;
         }
         let Some(dir) = self.content_dir() else { return };
+        if picked.len() > 1 {
+            self.auto_snapshot("update_all"); // Снимок перед массовым обновлением — к нему можно вернуться
+        }
         self.cancel = Arc::new(AtomicBool::new(false));
         let cancel = self.cancel.clone();
         self.generation += 1;
@@ -819,8 +824,21 @@ impl App {
         }
     }
 
-    fn toggle_disabled(&mut self, picked: &[ModEntry]) {
+    pub(crate) fn toggle_disabled(&mut self, picked: &[ModEntry]) {
         let disable = picked.iter().any(|e| !e.disabled);
+        let errors = self.rename_disabled(picked, disable);
+        self.store_results();
+        if errors.is_empty() {
+            let what = if picked.len() == 1 { format!("«{}»", picked[0].name) } else { format!("Модов: {}", picked.len()) };
+            self.toast(&format!("{what} {}", if disable { "выключен(ы)" } else { "включен(ы)" }), 1);
+        } else {
+            self.toast(&errors.join("\n"), 3);
+        }
+        self.refresh_rows();
+    }
+
+    /// Выключает или включает файлы и обновляет записи списка. Возвращает ошибки.
+    pub(crate) fn rename_disabled(&mut self, picked: &[ModEntry], disable: bool) -> Vec<String> {
         let mut errors = Vec::new();
         for e in picked {
             match ops::set_disabled(&e.path, disable) {
@@ -841,14 +859,7 @@ impl App {
                 Err(err) => errors.push(format!("{}: {err:#}", e.name)),
             }
         }
-        self.store_results();
-        if errors.is_empty() {
-            let what = if picked.len() == 1 { format!("«{}»", picked[0].name) } else { format!("Модов: {}", picked.len()) };
-            self.toast(&format!("{what} {}", if disable { "выключен(ы)" } else { "включен(ы)" }), 1);
-        } else {
-            self.toast(&errors.join("\n"), 3);
-        }
-        self.refresh_rows();
+        errors
     }
 
     fn confirm_delete(&mut self, picked: Vec<ModEntry>) {
@@ -929,7 +940,7 @@ impl App {
         self.confirm_rollback(dir, last);
     }
 
-    fn confirm_rollback(&mut self, dir: PathBuf, stored: transaction::Stored) {
+    pub(crate) fn confirm_rollback(&mut self, dir: PathBuf, stored: transaction::Stored) {
         let text = format!(
             "{} от {}. Поставленные файлы ({}) удалятся, старые ({}) вернутся на место.",
             kind_title(&stored.manifest.kind),
@@ -968,6 +979,7 @@ impl App {
             })
             .collect();
         ui_of(self).set_history(ModelRc::new(VecModel::from(items)));
+        self.refresh_snapshots();
     }
 
     pub fn history_rollback(&mut self, index: usize) {
@@ -1199,7 +1211,10 @@ impl App {
 
     fn play_profile(&mut self, profile: &Profile) {
         match launch::launch(profile) {
-            Ok(text) => self.toast(&text, 1),
+            Ok(text) => {
+                self.toast(&text, 1);
+                self.game_launched();
+            }
             Err(e) => self.toast(&format!("{e:#}"), 3),
         }
     }
@@ -1414,6 +1429,7 @@ pub fn init(ui: &AppWindow) {
         manual: None,
         tools: Default::default(),
         app_update: Default::default(),
+        game: Default::default(),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1471,6 +1487,9 @@ pub fn init(ui: &AppWindow) {
             "rollback" => a.rollback_last(),
             "reread" => a.reread(),
             "history" => a.page_chosen(2),
+            "snapshot" => a.snapshot_action("create", -1),
+            "crash" => a.crash_open(None),
+            "bisect" => a.bisect_start(),
             "share" => a.share_open(),
             "import" => a.import_open(),
             "mrpack" => a.export_mrpack(),
@@ -1499,6 +1518,13 @@ pub fn init(ui: &AppWindow) {
     ui.on_theme_chosen(|i| { with_app(|a| a.set_theme(i as usize)); });
     ui.on_setting_toggled(|k, v| { with_app(|a| a.setting_toggled(&k, v)); });
     ui.on_app_update_run(|install| { with_app(|a| a.app_update_run(install)); });
+    ui.on_snapshot(|action, i| { with_app(|a| a.snapshot_action(&action, i)); });
+    ui.on_bisect(|action| { with_app(|a| a.bisect_action(&action)); });
+    ui.on_crash_file_chosen(|i| { with_app(|a| a.crash_analyze(i.max(0) as usize)); });
+    ui.on_crash_suspect(|k, action| { with_app(|a| a.crash_suspect(&k, &action)); });
+    ui.on_crash_open_file(|| { with_app(|a| a.crash_open_file()); });
+    ui.on_crash_bisect(|| { with_app(|a| a.bisect_start()); });
+    ui.on_crash_close(|| { with_app(|a| ui_of(a).set_crash_visible(false)); });
     ui.on_parallel_chosen(|i| { with_app(|a| a.set_parallel(i as usize)); });
     ui.on_profile_browse(|| { with_app(|a| a.profile_browse()); });
     ui.on_profile_detect(|| { with_app(|a| a.profile_detect()); });
@@ -1524,6 +1550,7 @@ pub fn init(ui: &AppWindow) {
         a.log(&format!("Minecraft Mod Updater {} (alpha) запущен", mmu_core::VERSION));
         a.open_profile();
         a.app_update_startup();
+        a.game_watch_start();
     });
 }
 
