@@ -75,8 +75,8 @@ Python-версия (с 3.9.x, `rust_migration.py`) сама показывае�
 - [x] CurseForge как источник модов и в каталоге; недостающие и несовместимые зависимости, конфликты версий, дубли из двух каталогов;
 - [x] перенос сборки в другой лаунчер, сервер из сборки, экспорт; установка в Minecraft Launcher, Modrinth App и CurseForge App;
 - [x] GitHub как источник модов, вид «дерево», кэш;
-- [ ] аргументы Python-версии: `--uninstall` (удаление из «Установки программ»), ссылки `modupdater://` —
-      сейчас только показывается уведомление (.mrpack двойным щелчком уже открывает окно установки);
+- [x] аргументы Python-версии: `--uninstall` (удаление из «Установки программ»), ссылки `modupdater://`,
+      одна копия программы (повторный запуск передаёт файл или ссылку открытому окну);
 - [ ] самообновление по выпускам `rust-v*` и удаление `ModUpdater.exe.old`, оставшегося после перехода;
 - [ ] снимки, разбор краша, поиск виновника, запуск игры с наблюдением (история запусков);
 - [ ] английский язык, трей, автозапуск, фоновая проверка;
@@ -99,6 +99,7 @@ Python-версия (с 3.9.x, `rust_migration.py`) сама показывае�
 | `launchers`, `official_launcher`, `modrinth_app` | `mmu-core::launchers`, `official`, `modrinth_app` | ✅ сборки всех лаунчеров, установки и загрузчики, профили Modrinth App |
 | `modpack_targets`, перенос из `maintenance` | `mmu-core::transfer` | ✅ цели установки, перенос в другой лаунчер, удаление в Корзину |
 | `exporters`, `server_pack`, `modpack_server` | `mmu-core::exporters`, `server` | ✅ строка «Поделиться», .mrpack, CurseForge, сервер |
+| `installer`, `single_instance` | `mmu-core::installer`, `mmu-gui` | ✅ ярлыки, реестр, удаление, ссылки `modupdater://`, одна копия |
 | `cli` | `mmu-cli` | 🟡 check / update / rollback / detect |
 | `config.py` | `mmu-core::config` | ✅ тот же config.json; alpha хранит копию в `%LOCALAPPDATA%\MinecraftModUpdater\alpha` |
 | `content.py` | `mmu-core::content` | ✅ моды, шейдеры, ресурспаки, датапаки (по мирам) |

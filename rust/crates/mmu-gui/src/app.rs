@@ -1528,11 +1528,6 @@ pub fn open_modpack_file(path: &Path) {
     with_app(|a| a.open_modpack_file(path));
 }
 
-/// Уведомление при запуске (аргументы, которые новая версия пока не умеет).
-pub fn notice(text: &str) {
-    with_app(|a| a.toast(text, 2));
-}
-
 pub fn open_path(path: &Path) {
     with_app(|a| {
         let found = detect::detect(path);

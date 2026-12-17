@@ -7,6 +7,7 @@
 //! - [`curseforge`] — `curseforge.py` (второй источник модов, отпечатки файлов)
 //! - [`scan`] — `scanner.scan_mods` (Modrinth, CurseForge и GitHub, зависимости)
 //! - [`github`] — `github_source.py` (выпуски GitHub как третий источник)
+//! - [`installer`] — `installer.py` (ярлыки, «Установка программ», .mrpack и ссылки `modupdater://`, удаление)
 //! - [`cache`] — `ModCache` (кэш сканирования в `mod_cache.db`)
 //! - [`transaction`] — `updater.UpdateTransaction` и откат; формат бэкапов тот же,
 //!   поэтому Python-версия видит и откатывает изменения, сделанные Rust-версией, и наоборот
@@ -35,6 +36,7 @@ pub mod exporters;
 pub mod github;
 pub mod hash;
 pub mod install;
+pub mod installer;
 pub mod jar;
 pub mod java;
 pub mod launch;

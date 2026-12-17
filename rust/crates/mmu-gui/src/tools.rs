@@ -393,12 +393,17 @@ impl App {
     pub fn import_open(&mut self) {
         let clipboard = arboard::Clipboard::new().and_then(|mut c| c.get_text()).unwrap_or_default();
         let value = if exporters::decode_share(&clipboard).is_ok() { clipboard } else { String::new() };
+        self.import_open_with(&value);
+    }
+
+    /// Импорт с готовой строкой (ссылка `modupdater://import/…`).
+    pub fn import_open_with(&mut self, value: &str) {
         self.text_dialog(
             TextMode::Import,
             "Импорт сборки",
             "Строка сборки",
             "Вставьте строку, которой с вами поделились, или адрес JSON-файла сборки (http…). Моды поставятся в текущую сборку.",
-            &value,
+            value,
             "Точные версии, если автор их закрепил",
             true,
             "Найти моды",
