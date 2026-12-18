@@ -23,6 +23,8 @@ enum TextMode {
     Import,
     /// Ручная связь мода с репозиторием GitHub: ключ связи
     GithubLink(String),
+    /// Отчёт только для чтения (сравнение сборок)
+    Report,
 }
 
 #[derive(Default)]
@@ -44,7 +46,7 @@ fn save_dialog(title: &str, file_name: &str, filter: (&str, &[&str])) -> Option<
 }
 
 /// Идёт ли игра этой сборки: Windows не даёт переименовать jar, открытый Java.
-fn game_running(game_dir: &Path) -> bool {
+pub(crate) fn game_running(game_dir: &Path) -> bool {
     std::fs::read_dir(game_dir.join("mods"))
         .map(|d| {
             d.flatten()
@@ -434,6 +436,21 @@ impl App {
             }
             Err(err) => self.toast(&tr!("Не удалось сохранить: {0}", format!("{:#}", err)), 3),
         }
+    }
+
+    /// Отчёт в окне с текстом: его можно прочитать и скопировать.
+    pub(crate) fn show_report(&mut self, caption: &str, title: &str, text: &str, value: &str) {
+        let ui = ui_of(self);
+        self.tools.text = Some(TextMode::Report);
+        ui.set_td_caption(caption.into());
+        ui.set_td_title(title.into());
+        ui.set_td_text(text.into());
+        ui.set_td_value(value.into());
+        ui.set_td_read_only(true);
+        ui.set_td_check_text(SharedString::new());
+        ui.set_td_ok_text(SharedString::new());
+        ui.set_td_error(SharedString::new());
+        ui.set_td_visible(true);
     }
 
     pub fn text_check_toggled(&mut self, checked: bool) {

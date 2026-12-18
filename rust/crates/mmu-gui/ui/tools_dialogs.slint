@@ -230,3 +230,75 @@ export component CrashDialog inherits Rectangle {
         }
     }
 }
+
+// Пункт с галочкой в окне выбора
+export struct ChoiceItem {
+    text: string,
+    hint: string,
+    checked: bool,
+}
+
+// Окно выбора: поле названия, выпадающий список и пункты с галочками (клонирование, перенос настроек игры)
+export component ChoiceDialog inherits Rectangle {
+    in property <string> caption;
+    in property <string> title;
+    in property <string> text;
+    in property <string> name-label;
+    in-out property <string> name;
+    in property <string> pick-label;
+    in property <[string]> picks;
+    in-out property <int> pick-index;
+    in property <[ChoiceItem]> items;
+    in property <string> note;
+    in property <string> error;
+    in property <string> ok-text;
+    in property <bool> busy;
+    callback item-toggled(int, bool);
+    callback pick-changed(int);
+    callback ok();
+    callback cancel();
+
+    background: #00000099;
+    TouchArea { }
+
+    Card {
+        width: 540px;
+        height: layout.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        layout := VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+            if root.caption != "": Text { text: root.caption; color: Theme.text-muted; font-size: 13px; }
+            Text { text: root.title; color: Theme.text; font-size: 20px; font-weight: 700; wrap: word-wrap; }
+            if root.text != "": Text { text: root.text; color: Theme.text-muted; wrap: word-wrap; }
+            if root.name-label != "": Text { text: root.name-label; color: Theme.text-muted; font-size: 13px; }
+            if root.name-label != "": Field { text <=> root.name; }
+            if root.pick-label != "": Text { text: root.pick-label; color: Theme.text-muted; font-size: 13px; }
+            if root.pick-label != "": ComboBox {
+                model: root.picks;
+                current-index <=> root.pick-index;
+                selected => { root.pick-changed(self.current-index); }
+            }
+            for item[i] in root.items: HorizontalLayout {
+                spacing: 10px;
+                Check { checked: item.checked; y: 1px; toggled(v) => { root.item-toggled(i, v); } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: item.text; color: Theme.text; wrap: word-wrap; }
+                    if item.hint != "": Text { text: item.hint; color: Theme.text-faint; font-size: 12.5px; wrap: word-wrap; }
+                }
+            }
+            if root.note != "": Text { text: root.note; color: Theme.text-faint; font-size: 12.5px; wrap: word-wrap; }
+            if root.error != "": Text { text: root.error; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                padding-top: 8px;
+                alignment: end;
+                Btn { text: @tr("Отмена"); clicked => { root.cancel(); } }
+                Btn { kind: 1; text: root.ok-text; enabled: !root.busy; clicked => { root.ok(); } }
+            }
+        }
+    }
+}

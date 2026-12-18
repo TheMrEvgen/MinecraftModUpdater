@@ -9,6 +9,7 @@ mod gameplay;
 mod icons;
 mod instance;
 mod launch_check;
+mod maintenance;
 mod links;
 mod manual;
 mod modpack_tools;

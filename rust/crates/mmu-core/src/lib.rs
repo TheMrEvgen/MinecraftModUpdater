@@ -55,6 +55,8 @@ pub mod launcher;
 pub mod loader_check;
 pub mod launchers;
 pub mod loaders;
+pub mod maintenance;
+pub mod malware;
 pub mod model;
 pub mod modpack;
 pub mod modpack_maint;
@@ -71,6 +73,7 @@ pub mod snapshots;
 pub mod stats;
 pub mod transaction;
 pub mod transfer;
+pub mod unused;
 pub mod view;
 
 pub use content::Content;

@@ -102,6 +102,7 @@ pub struct App {
     pub(crate) game: crate::gameplay::GameState,
     pub(crate) launch: crate::launch_check::LaunchState,
     pub(crate) background: crate::background::BackgroundState,
+    pub(crate) maint: crate::maintenance::MaintState,
 }
 
 /// Что сделать по кнопке уведомления.
@@ -258,6 +259,9 @@ impl App {
         }
         self.update_empty_text();
         self.refresh_rows();
+        if self.content == Content::Mods && !self.entries.is_empty() {
+            self.malware_scan(false);
+        }
         let auto = self.config.setting_bool("auto_check", true);
         if auto && !self.checked_at.contains(&key) && !self.entries.is_empty() {
             self.check();
@@ -692,6 +696,7 @@ impl App {
                 self.refresh_rows();
                 if mods {
                     self.check_loader_requirements();
+                    self.tell_unused();
                 }
             }
             Err(e) => self.toast(&tr!("Проверка не удалась: {0}", format!("{:#}", e)), 3),
@@ -784,6 +789,7 @@ impl App {
         }
         self.checked.clear();
         self.forget_results();
+        self.prune_backups(false);
         self.check();
     }
 
@@ -1232,6 +1238,12 @@ impl App {
             "modpack-server" => self.modpack_server(&name),
             "transfer" => self.transfer_open(&name),
             "delete-files" => self.delete_files(&name),
+            "clone" => self.clone_open(&name),
+            "compare" => {
+                let current = self.config.current_profile.clone();
+                self.compare_profiles(&current, &name);
+            }
+            "options" => self.options_open(&name),
             _ => {}
         }
     }
@@ -1472,6 +1484,7 @@ pub fn init(ui: &AppWindow) {
         game: Default::default(),
         launch: Default::default(),
         background: Default::default(),
+        maint: Default::default(),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1538,6 +1551,9 @@ pub fn init(ui: &AppWindow) {
             "curseforge" => a.export_curseforge(),
             "server-pack" => a.export_server_pack(),
             "server-json" => a.server_json_open(),
+            "malware" => a.malware_scan(true),
+            "integrity" => a.integrity_check(),
+            "prune" => a.prune_backups(true),
             _ => {}
         });
     });
@@ -1547,6 +1563,10 @@ pub fn init(ui: &AppWindow) {
     ui.on_td_copy(|| { with_app(|a| a.text_copy()); });
     ui.on_td_ok(|| { with_app(|a| a.text_ok()); });
     ui.on_td_cancel(|| { with_app(|a| a.text_cancel()); });
+    ui.on_cd_item_toggled(|i, v| { with_app(|a| a.choice_toggled(i as usize, v)); });
+    ui.on_cd_pick_changed(|i| { with_app(|a| a.choice_picked(i as usize)); });
+    ui.on_cd_ok(|| { with_app(|a| a.choice_ok()); });
+    ui.on_cd_cancel(|| { with_app(|a| a.choice_cancel()); });
     ui.on_close_banner(|| { with_app(|a| a.close_banner()); });
     ui.on_history_rollback(|i| { with_app(|a| a.history_rollback(i as usize)); });
     ui.on_history_refresh(|| { with_app(|a| a.refresh_history()); });

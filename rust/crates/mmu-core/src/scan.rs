@@ -500,6 +500,7 @@ pub fn scan_with(
     }
     if options.content == Content::Mods {
         mark_known_conflicts(&mut entries);
+        crate::unused::mark(&mut entries);
         for entry in &mut entries {
             if entry.status != Status::UpToDate || !entry.has_file() {
                 continue;

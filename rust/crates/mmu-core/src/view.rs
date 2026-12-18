@@ -297,6 +297,9 @@ pub fn subtitle(e: &ModEntry) -> (String, Option<Tone>) {
     if e.status == Status::Required && !e.required_by.is_empty() {
         return (tr!("Нужен для: {0}", e.required_by.join(", ")), Some(Tone::Warning));
     }
+    if let Some(unused) = e.unused.as_ref().filter(|_| !e.disabled) {
+        return (capitalize(unused), Some(Tone::Info));
+    }
     if !e.description.is_empty() {
         return (e.description.split_whitespace().collect::<Vec<_>>().join(" "), None);
     }
@@ -385,6 +388,7 @@ pub fn matches_query(e: &ModEntry, p: &Personal, query: &str) -> bool {
             "is:disabled" => e.disabled,
             "is:update" => is_updatable(e, p),
             "is:problem" => is_problem(e),
+            "is:unused" => e.unused.is_some() && !e.disabled,
             "side:client" => e.server_side == "unsupported",
             "side:server" => e.client_side == "unsupported",
             "side:both" => e.client_side == "required" && e.server_side == "required",

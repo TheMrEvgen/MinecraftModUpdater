@@ -169,6 +169,8 @@ pub struct ModEntry {
     pub jar_urls: Vec<String>,
     /// Страница проекта не на Modrinth (CurseForge, GitHub)
     pub web_url: Option<String>,
+    /// Похоже, лишняя библиотека: пояснение (см. [`crate::unused`])
+    pub unused: Option<String>,
 }
 
 impl ModEntry {

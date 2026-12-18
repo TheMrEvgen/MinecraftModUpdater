@@ -5,9 +5,9 @@ import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
 import { ModpackDialog, PackTaskDialog, ManualFilesDialog, ManualRow, JobCard, JobItem } from "modpack_dialog.slint";
-import { TransferDialog, TextDialog, CrashDialog, CrashSuspect, CrashFix } from "tools_dialogs.slint";
+import { TransferDialog, TextDialog, CrashDialog, CrashSuspect, CrashFix, ChoiceDialog, ChoiceItem } from "tools_dialogs.slint";
 
-export { Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
+export { ChoiceItem, Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
 
 export struct ProfileItem {
     name: string,
@@ -119,6 +119,9 @@ component Sidebar inherits Rectangle {
                             MenuItem { title: @tr("Проверить сборку…"); enabled: p.modpack; activated => { root.profile-menu(i, "modpack-check"); } }
                             MenuItem { title: @tr("Сервер из сборки…"); enabled: p.modpack; activated => { root.profile-menu(i, "modpack-server"); } }
                             MenuItem { title: @tr("Перенести в другой лаунчер…"); activated => { root.profile-menu(i, "transfer"); } }
+                            MenuItem { title: @tr("Клонировать…"); activated => { root.profile-menu(i, "clone"); } }
+                            MenuItem { title: @tr("Сравнить с открытой сборкой"); enabled: i != root.current; activated => { root.profile-menu(i, "compare"); } }
+                            MenuItem { title: @tr("Взять настройки игры из…"); activated => { root.profile-menu(i, "options"); } }
                             MenuSeparator { }
                             MenuItem { title: @tr("Удалить из списка"); activated => { root.profile-menu(i, "remove"); } }
                             MenuItem { title: @tr("Удалить сборку с диска…"); activated => { root.profile-menu(i, "delete-files"); } }
@@ -956,6 +959,25 @@ export component AppWindow inherits Window {
     callback td-copy();
     callback td-ok();
     callback td-cancel();
+    // Окно выбора: клонирование, перенос настроек игры
+    in property <bool> cd-visible;
+    in property <string> cd-caption;
+    in property <string> cd-title;
+    in property <string> cd-text;
+    in property <string> cd-name-label;
+    in-out property <string> cd-name;
+    in property <string> cd-pick-label;
+    in property <[string]> cd-picks;
+    in-out property <int> cd-pick-index;
+    in property <[ChoiceItem]> cd-items;
+    in property <string> cd-note;
+    in property <string> cd-error;
+    in property <string> cd-ok-text;
+    in property <bool> cd-busy;
+    callback cd-item-toggled(int, bool);
+    callback cd-pick-changed(int);
+    callback cd-ok();
+    callback cd-cancel();
 
     init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
     changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
@@ -1256,6 +1278,26 @@ export component AppWindow inherits Window {
         copy => { root.td-copy(); }
         ok => { root.td-ok(); }
         cancel => { root.td-cancel(); }
+    }
+
+    if root.cd-visible: ChoiceDialog {
+        caption: root.cd-caption;
+        title: root.cd-title;
+        text: root.cd-text;
+        name-label: root.cd-name-label;
+        name <=> root.cd-name;
+        pick-label: root.cd-pick-label;
+        picks: root.cd-picks;
+        pick-index <=> root.cd-pick-index;
+        items: root.cd-items;
+        note: root.cd-note;
+        error: root.cd-error;
+        ok-text: root.cd-ok-text;
+        busy: root.cd-busy;
+        item-toggled(i, v) => { root.cd-item-toggled(i, v); }
+        pick-changed(i) => { root.cd-pick-changed(i); }
+        ok => { root.cd-ok(); }
+        cancel => { root.cd-cancel(); }
     }
 
     if root.crash-visible: CrashDialog {

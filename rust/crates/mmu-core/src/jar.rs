@@ -47,7 +47,7 @@ fn stem(file_name: &str) -> String {
 }
 
 /// JSON из модов часто содержит «сырые» переводы строк внутри строк (Python читает их с strict=False).
-fn parse_lenient_json(bytes: &[u8]) -> Option<Value> {
+pub(crate) fn parse_lenient_json(bytes: &[u8]) -> Option<Value> {
     let text = String::from_utf8_lossy(bytes);
     let text = text.trim_start_matches('\u{feff}');
     let cleaned: String = text.chars().map(|c| if c < ' ' { ' ' } else { c }).collect();

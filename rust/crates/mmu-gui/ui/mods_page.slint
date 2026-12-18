@@ -691,6 +691,9 @@ export component ModsPage inherits Rectangle {
                 Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
                 MenuRow { text: @tr("Разобрать вылет…"); icon: @image-url("icons/bug.svg"); clicked => { root.more("crash"); } }
                 MenuRow { text: @tr("Найти проблемный мод…"); icon: @image-url("icons/box_search.svg"); clicked => { root.more("bisect"); } }
+                MenuRow { text: @tr("Проверить моды на вирусы"); icon: @image-url("icons/shield.svg"); clicked => { root.more("malware"); } }
+                MenuRow { text: @tr("Проверить целостность файлов"); icon: @image-url("icons/shield.svg"); clicked => { root.more("integrity"); } }
+                MenuRow { text: @tr("Очистить старые бэкапы"); icon: @image-url("icons/trash.svg"); clicked => { root.more("prune"); } }
                 Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
                 MenuRow { text: @tr("Поделиться списком модов…"); icon: @image-url("icons/share.svg"); clicked => { root.more("share"); } }
                 MenuRow { text: @tr("Импортировать строку сборки…"); icon: @image-url("icons/import.svg"); clicked => { root.more("import"); } }
