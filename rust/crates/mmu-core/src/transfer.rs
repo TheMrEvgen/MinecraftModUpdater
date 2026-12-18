@@ -204,8 +204,23 @@ pub fn folder_size(path: &Path) -> u64 {
     fs::read_dir(path).map(|d| d.flatten().map(|e| folder_size(&e.path())).sum()).unwrap_or(0)
 }
 
+/// Путь для сравнения. Полный вид (без коротких имён вроде `RUNNER~1`) берётся у ближайшей существующей папки,
+/// а недостающие части дописываются: у ещё не созданной новой папки и у старой одинаковое написание.
 fn norm(path: &Path) -> String {
-    let path = fs::canonicalize(path).or_else(|_| std::path::absolute(path)).unwrap_or_else(|_| path.to_path_buf());
+    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut existing = absolute.as_path();
+    let mut missing = Vec::new();
+    while !existing.exists() {
+        match (existing.parent(), existing.file_name()) {
+            (Some(parent), Some(name)) => {
+                missing.push(name.to_os_string());
+                existing = parent;
+            }
+            _ => break,
+        }
+    }
+    let mut path = fs::canonicalize(existing).unwrap_or_else(|_| existing.to_path_buf());
+    path.extend(missing.iter().rev());
     path.to_string_lossy().to_lowercase().trim_start_matches(r"\\?\").trim_end_matches(['\\', '/']).to_string()
 }
 
