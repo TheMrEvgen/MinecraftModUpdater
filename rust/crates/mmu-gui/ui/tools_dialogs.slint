@@ -1,6 +1,6 @@
 // Перенос сборки в другой лаунчер, строка «Поделиться» и импорт строки сборки.
 
-import { ComboBox, TextEdit, ScrollView } from "std-widgets.slint";
+import { ComboBox, TextEdit, ScrollView, ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Btn, Card, Field, Check, Icon } from "widgets.slint";
 
@@ -330,6 +330,117 @@ export component ChoiceDialog inherits Rectangle {
                 alignment: end;
                 Btn { text: @tr("Отмена"); clicked => { root.cancel(); } }
                 Btn { kind: 1; text: root.ok-text; enabled: !root.busy; clicked => { root.ok(); } }
+            }
+        }
+    }
+}
+
+/// Строка списка «Моды во всех сборках»: заголовок мода или сборка с ним
+export struct PackRow {
+    group: string,
+    header: bool,
+    expanded: bool,
+    text: string,
+    version: string,
+    size: string,
+    tooltip: string,
+}
+
+export component AllPacksDialog inherits Rectangle {
+    in-out property <string> query;
+    in property <string> summary;
+    in property <[PackRow]> rows;
+    in property <string> space-title;
+    in property <string> space-text;
+    in property <bool> can-link;
+    callback query-changed(string);
+    callback toggle(string);
+    callback link();
+    callback close();
+
+    background: #00000099;
+    TouchArea { }
+
+    Card {
+        width: min(780px, parent.width - 40px);
+        height: min(660px, parent.height - 40px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+            Text { text: @tr("Моды во всех сборках"); color: Theme.text; font-size: 20px; font-weight: 700; }
+            Field {
+                text <=> root.query;
+                placeholder: @tr("Мод во всех сборках: название или файл…");
+                has-icon: true;
+                icon: @image-url("icons/search.svg");
+                edited(t) => { root.query-changed(t); }
+            }
+            Text { text: root.summary; color: Theme.text-faint; font-size: 13px; }
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: 8px;
+                background: Theme.surface2;
+                ListView {
+                    for row in root.rows: Rectangle {
+                        height: 30px;
+                        background: ta.has-hover && row.header ? Theme.surface3 : transparent;
+                        ta := TouchArea {
+                            mouse-cursor: row.header ? pointer : default;
+                            clicked => { if row.header { root.toggle(row.group); } }
+                        }
+                        HorizontalLayout {
+                            padding-left: row.header ? 10px : 34px;
+                            padding-right: 12px;
+                            spacing: 10px;
+                            if row.header: Icon {
+                                source: row.expanded ? @image-url("icons/chevron_down.svg") : @image-url("icons/chevron_right.svg");
+                                tint: Theme.text-muted;
+                                width: 14px;
+                                height: 14px;
+                                y: 8px;
+                            }
+                            Text {
+                                text: row.text;
+                                color: row.header ? Theme.text : Theme.text-muted;
+                                font-weight: row.header ? 600 : 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            Text { text: row.version; color: Theme.text-muted; font-size: 12.5px; vertical-alignment: center; width: 150px; overflow: elide; }
+                            Text { text: row.size; color: Theme.text-faint; font-size: 12.5px; vertical-alignment: center; width: 70px; horizontal-alignment: right; }
+                        }
+                    }
+                }
+            }
+            if root.space-title != "": Rectangle {
+                border-radius: 8px;
+                background: Theme.surface2;
+                border-width: 1px;
+                border-color: Theme.border;
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text { text: root.space-title; color: Theme.text; font-weight: 600; wrap: word-wrap; }
+                        Text { text: root.space-text; color: Theme.text-faint; font-size: 12.5px; wrap: word-wrap; }
+                    }
+                    if root.can-link: Btn {
+                        text: @tr("Освободить место…");
+                        has-icon: true;
+                        icon: @image-url("icons/layers.svg");
+                        clicked => { root.link(); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                Btn { kind: 1; text: @tr("Закрыть"); clicked => { root.close(); } }
             }
         }
     }

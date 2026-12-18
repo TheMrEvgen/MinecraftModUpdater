@@ -753,6 +753,7 @@ export component ModsPage inherits Rectangle {
                 Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
                 MenuRow { text: @tr("Перейти на другую версию Minecraft…"); icon: @image-url("icons/arrow_up_circle.svg"); clicked => { root.more("migrate"); } }
                 MenuRow { text: @tr("Ускорить сборку…"); icon: @image-url("icons/trending_up.svg"); clicked => { root.more("speedup"); } }
+                MenuRow { text: @tr("Моды во всех сборках…"); icon: @image-url("icons/layers.svg"); clicked => { root.more("all-packs"); } }
                 Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
                 MenuRow { text: @tr("Разобрать вылет…"); icon: @image-url("icons/bug.svg"); clicked => { root.more("crash"); } }
                 MenuRow { text: @tr("Найти проблемный мод…"); icon: @image-url("icons/box_search.svg"); clicked => { root.more("bisect"); } }

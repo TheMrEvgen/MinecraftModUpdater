@@ -5,9 +5,9 @@ import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
 import { ModpackDialog, PackTaskDialog, ManualFilesDialog, ManualRow, JobCard, JobItem } from "modpack_dialog.slint";
-import { TransferDialog, TextDialog, CrashDialog, CrashSuspect, CrashFix, ChoiceDialog, ChoiceItem, ChoiceLine } from "tools_dialogs.slint";
+import { TransferDialog, TextDialog, CrashDialog, CrashSuspect, CrashFix, ChoiceDialog, ChoiceItem, ChoiceLine, AllPacksDialog, PackRow } from "tools_dialogs.slint";
 
-export { ChoiceItem, ChoiceLine, Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
+export { ChoiceItem, ChoiceLine, PackRow, Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
 
 export struct ProfileItem {
     name: string,
@@ -1039,6 +1039,18 @@ export component AppWindow inherits Window {
     in-out property <int> cd-pick-index;
     in property <[ChoiceItem]> cd-items;
     in property <[ChoiceLine]> cd-lines;
+    // Моды во всех сборках
+    in property <bool> ap-visible;
+    in-out property <string> ap-query;
+    in property <string> ap-summary;
+    in property <[PackRow]> ap-rows;
+    in property <string> ap-space-title;
+    in property <string> ap-space-text;
+    in property <bool> ap-can-link;
+    callback ap-query-changed(string);
+    callback ap-toggle(string);
+    callback ap-link();
+    callback ap-close();
     in property <string> cd-note;
     in property <string> cd-error;
     in property <string> cd-ok-text;
@@ -1363,6 +1375,19 @@ export component AppWindow inherits Window {
         copy => { root.td-copy(); }
         ok => { root.td-ok(); }
         cancel => { root.td-cancel(); }
+    }
+
+    if root.ap-visible: AllPacksDialog {
+        query <=> root.ap-query;
+        summary: root.ap-summary;
+        rows: root.ap-rows;
+        space-title: root.ap-space-title;
+        space-text: root.ap-space-text;
+        can-link: root.ap-can-link;
+        query-changed(t) => { root.ap-query-changed(t); }
+        toggle(g) => { root.ap-toggle(g); }
+        link => { root.ap-link(); }
+        close => { root.ap-close(); }
     }
 
     if root.cd-visible: ChoiceDialog {

@@ -31,6 +31,7 @@
 
 #[macro_use]
 pub mod i18n;
+pub mod all_packs;
 pub mod background;
 pub mod bisect;
 pub mod cache;

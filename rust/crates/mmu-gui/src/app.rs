@@ -1570,6 +1570,7 @@ pub fn init(ui: &AppWindow) {
             "prune" => a.prune_backups(true),
             "migrate" => a.migrate_open(None),
             "speedup" => a.speedup_open(),
+            "all-packs" => a.all_packs_open(),
             "migrate-ready" | "ready-dismiss" => a.readiness_action(&action),
             _ => {}
         });
@@ -1636,6 +1637,7 @@ pub fn init(ui: &AppWindow) {
     ui.on_bisect_timeout_chosen(|i| { with_app(|a| a.set_bisect_timeout(i.max(0) as usize)); });
 
     crate::catalog::connect(ui);
+    crate::all_packs::connect(ui);
     crate::stats::connect(ui);
     crate::modpacks::connect(ui);
     crate::modpack_tools::connect(ui);

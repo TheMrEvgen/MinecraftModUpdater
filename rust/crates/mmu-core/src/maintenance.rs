@@ -66,7 +66,7 @@ pub fn check_integrity(folder: &Path, content: Content) -> Integrity {
 
 /// Номер файла на диске: жёсткие ссылки на один файл дают одинаковый номер.
 #[cfg(windows)]
-fn file_id(path: &Path) -> Option<(u32, u64)> {
+pub(crate) fn file_id(path: &Path) -> Option<(u32, u64)> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
     let file = fs::File::open(path).ok()?;
@@ -77,7 +77,7 @@ fn file_id(path: &Path) -> Option<(u32, u64)> {
 }
 
 #[cfg(unix)]
-fn file_id(path: &Path) -> Option<(u32, u64)> {
+pub(crate) fn file_id(path: &Path) -> Option<(u32, u64)> {
     use std::os::unix::fs::MetadataExt;
     let meta = fs::metadata(path).ok()?;
     Some((meta.dev() as u32, meta.ino()))

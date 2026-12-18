@@ -34,6 +34,8 @@ pub struct MaintState {
     pub(crate) choice: Option<Choice>,
     /// Выпуски Minecraft, новые первыми (загружаются раз за сеанс)
     pub(crate) releases: Vec<String>,
+    /// Окно «Моды во всех сборках»
+    pub(crate) packs: crate::all_packs::PacksState,
     /// Обновления при прошлом запуске программы по сборкам (точка отсчёта для `is:new`)
     seen_baseline: std::collections::HashMap<String, Option<std::collections::HashMap<String, String>>>,
 }
