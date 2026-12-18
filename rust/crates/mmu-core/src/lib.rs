@@ -72,6 +72,7 @@ pub mod process;
 pub mod scan;
 pub mod self_update;
 pub mod server;
+pub mod shortcuts;
 pub mod snapshots;
 pub mod stats;
 pub mod transaction;

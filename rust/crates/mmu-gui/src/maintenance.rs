@@ -500,6 +500,8 @@ impl App {
                 return;
             }
         }
+        let before = maintenance::enabled_keys(&self.entries);
+        self.push_undo(&tr!("набор «{0}»", name), move |app| app.apply_preset(tr!("как было"), &before));
         let mut errors = self.rename_disabled(&disable, true);
         errors.extend(self.rename_disabled(&enable, false));
         self.store_results();

@@ -1,0 +1,206 @@
+// Быстрые команды (Ctrl+K) и настройка горячих клавиш.
+
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Btn, Card, Field, Icon } from "widgets.slint";
+
+export struct PaletteItem {
+    title: string,
+    group: string,
+    hint: string,
+    icon: string,
+}
+
+/// Действие с горячей клавишей в настройках
+export struct ShortcutRow {
+    title: string,
+    combo: string,
+    conflict: bool,
+    custom: bool,
+}
+
+export global Icons {
+    pure public function named(name: string) -> image {
+        if name == "refresh" { return @image-url("icons/refresh.svg"); }
+        if name == "download" { return @image-url("icons/download.svg"); }
+        if name == "compass" { return @image-url("icons/compass.svg"); }
+        if name == "camera" { return @image-url("icons/camera.svg"); }
+        if name == "layers" { return @image-url("icons/layers.svg"); }
+        if name == "trending_up" { return @image-url("icons/trending_up.svg"); }
+        if name == "package" { return @image-url("icons/package.svg"); }
+        if name == "import" { return @image-url("icons/import.svg"); }
+        if name == "share" { return @image-url("icons/share.svg"); }
+        if name == "flame" { return @image-url("icons/flame.svg"); }
+        if name == "shield" { return @image-url("icons/shield.svg"); }
+        if name == "folder" { return @image-url("icons/folder.svg"); }
+        if name == "pencil" { return @image-url("icons/pencil.svg"); }
+        if name == "plus" { return @image-url("icons/plus.svg"); }
+        if name == "bug" { return @image-url("icons/bug.svg"); }
+        if name == "scissors" { return @image-url("icons/scissors.svg"); }
+        if name == "undo" { return @image-url("icons/undo.svg"); }
+        if name == "copy" { return @image-url("icons/copy.svg"); }
+        if name == "trash" { return @image-url("icons/trash.svg"); }
+        if name == "star" { return @image-url("icons/star.svg"); }
+        if name == "alert" { return @image-url("icons/alert.svg"); }
+        if name == "sparkles" { return @image-url("icons/sparkles.svg"); }
+        if name == "list" { return @image-url("icons/list.svg"); }
+        if name == "list_tree" { return @image-url("icons/list_tree.svg"); }
+        if name == "user" { return @image-url("icons/user.svg"); }
+        if name == "moon" { return @image-url("icons/moon.svg"); }
+        if name == "sun" { return @image-url("icons/sun.svg"); }
+        if name == "settings" { return @image-url("icons/settings.svg"); }
+        if name == "history" { return @image-url("icons/history.svg"); }
+        if name == "bar_chart" { return @image-url("icons/bar_chart.svg"); }
+        if name == "terminal" { return @image-url("icons/terminal.svg"); }
+        if name == "image" { return @image-url("icons/image.svg"); }
+        if name == "palette" { return @image-url("icons/palette.svg"); }
+        if name == "globe" { return @image-url("icons/globe.svg"); }
+        if name == "box_search" { return @image-url("icons/box_search.svg"); }
+        if name == "keyboard" { return @image-url("icons/keyboard.svg"); }
+        if name == "play" { return @image-url("icons/play.svg"); }
+        if name == "code" { return @image-url("icons/code.svg"); }
+        return @image-url("icons/command.svg");
+    }
+}
+
+export component CommandPalette inherits Rectangle {
+    in-out property <string> query;
+    in property <[PaletteItem]> items;
+    in property <int> index;
+    callback edited(string);
+    callback run(int);
+    callback move(int);
+    callback close();
+
+    background: #00000066;
+    TouchArea { clicked => { root.close(); } }
+
+    Card {
+        width: min(640px, parent.width - 40px);
+        height: min(layout.preferred-height, parent.height - 120px);
+        x: (parent.width - self.width) / 2;
+        y: 80px;
+        background: Theme.surface;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000080;
+        TouchArea { }
+        layout := VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            keys := FocusScope {
+                height: input.preferred-height;
+                key-pressed(event) => {
+                    if event.text == Key.DownArrow { root.move(1); return accept; }
+                    if event.text == Key.UpArrow { root.move(-1); return accept; }
+                    if event.text == Key.Escape { root.close(); return accept; }
+                    return reject;
+                }
+                input := Field {
+                    text <=> root.query;
+                    placeholder: @tr("Команда, сборка или мод…");
+                    has-icon: true;
+                    icon: @image-url("icons/command.svg");
+                    edited(t) => { root.edited(t); }
+                    accepted => { root.run(root.index); }
+                    init => { self.focus(); }
+                }
+            }
+            if root.items.length == 0: Text {
+                text: @tr("Ничего не нашлось");
+                color: Theme.text-faint;
+                horizontal-alignment: center;
+                height: 40px;
+                vertical-alignment: center;
+            }
+            if root.items.length > 0: ListView {
+                height: min(root.items.length * 42px, 420px);
+                for item[i] in root.items: Rectangle {
+                    height: 42px;
+                    border-radius: 8px;
+                    background: i == root.index ? Theme.accent.transparentize(86%) : it.has-hover ? Theme.surface2 : transparent;
+                    it := TouchArea { mouse-cursor: pointer; clicked => { root.run(i); } }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 12px;
+                        Icon {
+                            source: Icons.named(item.icon);
+                            tint: i == root.index ? Theme.accent : Theme.text-muted;
+                            width: 16px;
+                            height: 16px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text { text: item.title; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        if item.hint != "": Text { text: item.hint; color: Theme.text-faint; font-size: 12px; vertical-alignment: center; overflow: elide; max-width: 200px; }
+                        Text { text: item.group; color: Theme.text-faint; font-size: 11.5px; vertical-alignment: center; width: 120px; horizontal-alignment: right; overflow: elide; }
+                    }
+                }
+            }
+            Text {
+                text: @tr("↑↓ — выбрать · Enter — выполнить · Esc — закрыть");
+                color: Theme.text-faint;
+                font-size: 11.5px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
+/// Строки действий с сочетаниями: щёлкните по сочетанию и нажмите новое (Esc — отмена, Backspace — убрать).
+export component ShortcutList inherits VerticalLayout {
+    in property <[ShortcutRow]> rows;
+    in property <int> capturing: -1;
+    callback capture-start(int);
+    callback captured(int, string, bool, bool, bool);
+    callback reset(int);
+    spacing: 2px;
+    for row[i] in root.rows: HorizontalLayout {
+        height: 34px;
+        spacing: 10px;
+        Text { text: row.title; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Rectangle {
+            width: 170px;
+            height: 28px;
+            y: 3px;
+            border-radius: 6px;
+            background: root.capturing == i ? Theme.accent.transparentize(80%) : Theme.surface2;
+            border-width: 1px;
+            border-color: row.conflict ? Theme.danger : root.capturing == i ? Theme.accent : Theme.border;
+            Text {
+                text: root.capturing == i ? @tr("Нажмите сочетание…") : row.combo == "" ? "—" : row.combo;
+                color: row.conflict ? Theme.danger : root.capturing == i ? Theme.accent : Theme.text-muted;
+                font-family: "Consolas";
+                font-size: 12.5px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.capture-start(i);
+                    capture.focus();
+                }
+            }
+            capture := FocusScope {
+                width: 0;
+                height: 0;
+                key-pressed(event) => {
+                    if root.capturing != i { return reject; }
+                    root.captured(i, event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift);
+                    return accept;
+                }
+            }
+        }
+        Rectangle {
+            width: 26px;
+            Btn {
+                visible: row.custom;
+                icon-only: true;
+                has-icon: true;
+                icon: @image-url("icons/undo.svg");
+                tooltip: @tr("Как было");
+                clicked => { root.reset(i); }
+            }
+        }
+    }
+}

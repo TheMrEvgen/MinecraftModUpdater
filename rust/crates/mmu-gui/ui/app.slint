@@ -6,9 +6,11 @@ import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
 import { ModpackDialog, PackTaskDialog, ManualFilesDialog, ManualRow, JobCard, JobItem } from "modpack_dialog.slint";
 import { DownloadsPage, DlJob, DlFile } from "downloads_page.slint";
+import { CommandPalette, PaletteItem, ShortcutList, ShortcutRow } from "palette.slint";
+import { OnboardingDialog } from "onboarding.slint";
 import { TransferDialog, TextDialog, CrashDialog, CrashSuspect, CrashFix, ChoiceDialog, ChoiceItem, ChoiceLine, AllPacksDialog, PackRow } from "tools_dialogs.slint";
 
-export { DlJob, DlFile, ChoiceItem, ChoiceLine, PackRow, Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
+export { PaletteItem, ShortcutRow, DlJob, DlFile, ChoiceItem, ChoiceLine, PackRow, Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
 
 export struct ProfileItem {
     name: string,
@@ -317,6 +319,14 @@ component SettingRow inherits Rectangle {
 }
 
 component SettingsPage inherits Rectangle {
+    in property <[ShortcutRow]> sc-rows;
+    in property <int> sc-capturing: -1;
+    in property <string> sc-conflicts;
+    callback sc-capture-start(int);
+    callback sc-captured(int, string, bool, bool, bool);
+    callback sc-reset(int);
+    callback sc-reset-all();
+    in-out property <bool> minimal-mode;
     in-out property <int> theme-index;
     in-out property <bool> auto-check;
     in-out property <bool> group-by-status;
@@ -380,6 +390,12 @@ component SettingsPage inherits Rectangle {
                     padding: 18px;
                     spacing: 6px;
                     SectionTitle { text: @tr("ОФОРМЛЕНИЕ"); }
+                    SettingRow {
+                        title: @tr("Режим «Минимум»");
+                        hint: @tr("Только список модов и большая кнопка «Обновить все».");
+                        checked <=> root.minimal-mode;
+                        toggled(v) => { root.setting-toggled("minimal_mode", v); }
+                    }
                     HorizontalLayout {
                         min-height: 52px;
                         Text { text: @tr("Тема"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
@@ -607,6 +623,31 @@ component SettingsPage inherits Rectangle {
                         Btn { has-icon: true; icon: @image-url("icons/trash.svg"); text: @tr("Очистить старые бэкапы"); clicked => { root.backups-prune(); } }
                         Btn { has-icon: true; icon: @image-url("icons/share.svg"); text: @tr("Экспорт настроек…"); clicked => { root.settings-export(); } }
                         Btn { has-icon: true; icon: @image-url("icons/import.svg"); text: @tr("Импорт настроек…"); clicked => { root.settings-import(); } }
+                    }
+                }
+            }
+
+            Card {
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 6px;
+                    HorizontalLayout {
+                        SectionTitle { text: @tr("ГОРЯЧИЕ КЛАВИШИ"); horizontal-stretch: 1; vertical-alignment: center; }
+                        Btn { kind: 2; text: @tr("Все как было"); clicked => { root.sc-reset-all(); } }
+                    }
+                    Text {
+                        text: @tr("Щёлкните по сочетанию и нажмите новое. Esc — отмена, Backspace — убрать сочетание. Ctrl+P тоже открывает быстрые команды.");
+                        color: Theme.text-faint;
+                        font-size: 12.5px;
+                        wrap: word-wrap;
+                    }
+                    if root.sc-conflicts != "": Text { text: root.sc-conflicts; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
+                    ShortcutList {
+                        rows: root.sc-rows;
+                        capturing: root.sc-capturing;
+                        capture-start(i) => { root.sc-capture-start(i); }
+                        captured(i, t, c, a, s) => { root.sc-captured(i, t, c, a, s); }
+                        reset(i) => { root.sc-reset(i); }
                     }
                 }
             }
@@ -1105,223 +1146,283 @@ export component AppWindow inherits Window {
     callback cd-ok();
     callback cd-cancel();
 
-    init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+    // Горячие клавиши и быстрые команды
+    callback key-pressed(string, bool, bool, bool) -> bool;
+    in property <bool> minimal;
+    in property <int> focus-search;
+    in property <bool> palette-visible;
+    in-out property <string> palette-query;
+    in property <[PaletteItem]> palette-items;
+    in property <int> palette-index;
+    callback palette-edited(string);
+    callback palette-run(int);
+    callback palette-move(int);
+    callback palette-close();
+    in property <bool> onboarding;
+    in property <int> ob-step;
+    in property <[string]> ob-languages;
+    in-out property <int> ob-language-index;
+    in-out property <int> ob-theme-index;
+    in property <[string]> ob-found;
+    in-out property <bool> ob-add-found;
+    in-out property <bool> ob-add-manually;
+    in property <int> ob-install-state;
+    in-out property <bool> ob-install;
+    in-out property <bool> ob-desktop;
+    in-out property <bool> ob-mrpack;
+    in-out property <bool> ob-protocol;
+    callback ob-theme-chosen(int);
+    callback ob-go(int);
+    callback ob-skip();
+    in property <[ShortcutRow]> sc-rows;
+    in property <int> sc-capturing: -1;
+    in property <string> sc-conflicts;
+    callback sc-capture-start(int);
+    callback sc-captured(int, string, bool, bool, bool);
+    callback sc-reset(int);
+    callback sc-reset-all();
+    in-out property <bool> minimal-mode;
+    public function focus-keys() { keys.focus(); }
+
+    init => {
+        Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light;
+        keys.focus();
+    }
     changed dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
 
-    HorizontalLayout {
-        Sidebar {
-            version: root.version;
-            profiles: root.profiles;
-            current: root.current-profile;
-            page: root.page;
-            collapsed <=> root.sidebar-collapsed;
-            dl-active: root.dl-active;
-            dl-progress: root.dl-progress;
-            dl-text: root.dl-text;
-            profile-chosen(i) => { root.profile-chosen(i); }
-            add-profile => { root.add-profile(); }
-            page-chosen(p) => { root.page-chosen(p); }
-            profile-menu(i, a) => { root.profile-menu(i, a); }
+    keys := FocusScope {
+        width: 100%;
+        height: 100%;
+        key-pressed(event) => {
+            if root.key-pressed(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift) { return accept; }
+            return reject;
         }
-        Rectangle {
-            horizontal-stretch: 1;
-            if root.page == 0: ModsPage {
-                profile-name: root.profile-name;
-                game-version: root.game-version;
-                loader-title: root.loader-title;
-                loader-update: root.loader-update;
-                loader-clicked => { root.loader-clicked(); }
-                channel-index: root.channel-index;
-                presets: root.presets;
-                preset-active: root.preset-active;
-                presets-visible: root.presets-visible;
-                preset-action(a, i) => { root.preset-action(a, i); }
-                path: root.path;
-                files-info: root.files-info;
-                content-index: root.content-index;
-                rows: root.rows;
-                counts: root.counts;
-                category: root.category;
-                tags: root.tags;
-                tag-index <=> root.tag-index;
-                sort-index <=> root.sort-index;
-                view-index <=> root.view-index;
-                query <=> root.query;
-                busy: root.busy;
-                progress: root.progress;
-                status-text: root.status-text;
-                updates-count: root.updates-count;
-                checked-count: root.checked-count;
-                all-checked: root.all-checked;
-                details-visible: root.details-visible;
-                details: root.details;
-                has-folder: root.has-folder;
-                can-rollback: root.can-rollback;
-                empty-title: root.empty-title;
-                empty-text: root.empty-text;
-                banner: root.banner;
-                bisect-text: root.bisect-text;
-                ready-text: root.ready-text;
-                ready-tone: root.ready-tone;
-                bisect-done: root.bisect-done;
-                bisect-auto-available: root.bisect-auto-available;
-                bisect-auto-running: root.bisect-auto-running;
-                banner-tone: root.banner-tone;
-                edit-profile => { root.edit-profile(); }
-                play => { root.play(); }
-                check => { root.check(); }
-                update-all => { root.update-all(); }
-                cancel => { root.cancel(); }
-                content-chosen(i) => { root.content-chosen(i); }
-                channel-chosen(i) => { root.channel-chosen(i); }
-                open-folder => { root.open-folder(); }
-                category-chosen(i) => { root.category-chosen(i); }
-                query-changed(t) => { root.query-changed(t); }
-                tag-chosen(i) => { root.tag-chosen(i); }
-                sort-chosen(i) => { root.sort-chosen(i); }
-                view-chosen(i) => { root.view-chosen(i); }
-                row-expand(k) => { root.row-expand(k); }
-                check-all(v) => { root.check-all(v); }
-                row-clicked(k) => { root.row-clicked(k); }
-                row-toggled(k, v) => { root.row-toggled(k, v); }
-                row-update(k) => { root.row-update(k); }
-                row-action(k, a) => { root.row-action(k, a); }
-                details-close => { root.details-close(); }
-                details-action(a) => { root.details-action(a); }
-                note-edited(t) => { root.note-edited(t); }
-                bulk(a) => { root.bulk(a); }
-                more(a) => { root.more(a); }
-                close-banner => { root.close-banner(); }
-                bisect(a) => { root.bisect(a); }
-            }
-            if root.page == 1: CatalogPage {
-                content-index: root.cat-content;
-                hits: root.cat-hits;
-                searching: root.cat-searching;
-                found-text: root.cat-found;
-                can-more: root.cat-can-more;
-                categories: root.cat-categories;
-                category-index <=> root.cat-category;
-                sort-index <=> root.cat-sort;
-                query <=> root.cat-query;
-                only-version <=> root.cat-only-version;
-                panel-visible: root.cat-panel-visible;
-                panel: root.cat-panel;
-                subtitle: root.cat-subtitle;
-                error: root.cat-error;
-                source-index: root.cat-source;
-                cf-available: root.cat-cf-available;
-                source-chosen(i) => { root.cat-source-chosen(i); }
-                content-chosen(i) => { root.cat-content-chosen(i); }
-                query-changed(t) => { root.cat-query-changed(t); }
-                sort-chosen(i) => { root.cat-sort-chosen(i); }
-                category-chosen(i) => { root.cat-category-chosen(i); }
-                only-version-toggled(v) => { root.cat-only-version-toggled(v); }
-                hit-clicked(id) => { root.cat-hit-clicked(id); }
-                install(id) => { root.cat-install(id); }
-                more => { root.cat-more(); }
-                panel-close => { root.cat-panel-close(); }
-                open-page(id) => { root.cat-open-page(id); }
-                from-file => { root.cat-from-file(); }
-            }
-            if root.page == 6: DownloadsPage {
-                jobs: root.dl-jobs;
-                selected: root.dl-selected;
-                title: root.dl-title;
-                status: root.dl-status;
-                progress: root.dl-job-progress;
-                bytes: root.dl-bytes;
-                speed: root.dl-speed;
-                eta: root.dl-eta;
-                files-text: root.dl-files-text;
-                chart: root.dl-chart;
-                files: root.dl-files;
-                can-pause: root.dl-can-pause;
-                paused: root.dl-paused;
-                can-move: root.dl-can-move;
-                can-retry: root.dl-can-retry;
-                can-cancel: root.dl-can-cancel;
-                has-finished: root.dl-has-finished;
-                select(id) => { root.dl-select(id); }
-                action(a) => { root.dl-action(a); }
-            }
-            if root.page == 2: HistoryPage {
-                items: root.history;
-                folder: root.path;
-                rollback(i) => { root.history-rollback(i); }
-                refresh => { root.history-refresh(); }
-                snapshots: root.snapshots;
-                tab <=> root.history-tab;
-                snapshot(a, i) => { root.snapshot(a, i); }
-            }
-            if root.page == 3: StatsPage {
-                data: root.stats;
-                categories: root.stats-categories;
-                heaviest: root.stats-heaviest;
-                sides: root.stats-sides;
-                abandoned: root.stats-abandoned;
-                launches: root.stats-launches;
-                filter(q) => { root.stats-filter(q); }
-                open-mod(k) => { root.stats-open-mod(k); }
-                replace(k) => { root.stats-replace(k); }
-            }
-            if root.page == 4: LogPage {
-                lines: root.log-lines;
-                copy => { root.log-copy(); }
-                open-folder => { root.open-data-dir(); }
-            }
-            if root.page == 5: SettingsPage {
-                theme-index <=> root.theme-index;
-                auto-check <=> root.auto-check;
-                group-by-status <=> root.group-by-status;
-                expand-deps <=> root.expand-deps;
-                details-on-select <=> root.details-on-select;
-                parallel-index <=> root.parallel-index;
+        HorizontalLayout {
+            Sidebar {
                 version: root.version;
-                data-dir: root.data-dir;
-                app-update-check <=> root.app-update-check;
-                app-update-text: root.app-update-text;
-                app-update-available: root.app-update-available;
-                app-update-busy: root.app-update-busy;
-                app-update-run(i) => { root.app-update-run(i); }
-                theme-chosen(i) => { root.theme-chosen(i); }
-                setting-toggled(k, v) => { root.setting-toggled(k, v); }
-                parallel-chosen(i) => { root.parallel-chosen(i); }
-                open-data-dir => { root.open-data-dir(); }
-                open-url(u) => { root.open-url(u); }
-                language-index <=> root.language-index;
-                languages: root.languages;
-                scale-index <=> root.scale-index;
-                accent-index <=> root.accent-index;
-                accent-colors: root.accent-colors;
-                close-to-tray <=> root.close-to-tray;
-                autostart <=> root.autostart;
-                tray-available: root.tray-available;
-                background-check <=> root.background-check;
-                background-interval-index <=> root.background-interval-index;
-                background-text: root.background-text;
-                background-busy: root.background-busy;
-                language-chosen(i) => { root.language-chosen(i); }
-                scale-chosen(i) => { root.scale-chosen(i); }
-                accent-chosen(i) => { root.accent-chosen(i); }
-                autostart-toggled(v) => { root.autostart-toggled(v); }
-                background-interval-chosen(i) => { root.background-interval-chosen(i); }
-                background-check-now => { root.background-check-now(); }
-                auto-crash <=> root.auto-crash;
-                bisect-timeout-index <=> root.bisect-timeout-index;
-                bisect-timeout-chosen(i) => { root.bisect-timeout-chosen(i); }
-                backups-text: root.backups-text;
-                backup-days-index <=> root.backup-days-index;
-                backup-mb-index <=> root.backup-mb-index;
-                python-backup: root.python-backup;
-                backup-days-chosen(i) => { root.backup-days-chosen(i); }
-                backup-mb-chosen(i) => { root.backup-mb-chosen(i); }
-                backups-prune => { root.backups-prune(); }
-                settings-export => { root.settings-export(); }
-                settings-import => { root.settings-import(); }
-                return-python => { root.return-python(); }
+                profiles: root.profiles;
+                current: root.current-profile;
+                page: root.page;
+                collapsed <=> root.sidebar-collapsed;
+                dl-active: root.dl-active;
+                dl-progress: root.dl-progress;
+                dl-text: root.dl-text;
+                profile-chosen(i) => { root.profile-chosen(i); }
+                add-profile => { root.add-profile(); }
+                page-chosen(p) => { root.page-chosen(p); }
+                profile-menu(i, a) => { root.profile-menu(i, a); }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                if root.page == 0: ModsPage {
+                    profile-name: root.profile-name;
+                    minimal: root.minimal;
+                    focus-search: root.focus-search;
+                    game-version: root.game-version;
+                    loader-title: root.loader-title;
+                    loader-update: root.loader-update;
+                    loader-clicked => { root.loader-clicked(); }
+                    channel-index: root.channel-index;
+                    presets: root.presets;
+                    preset-active: root.preset-active;
+                    presets-visible: root.presets-visible;
+                    preset-action(a, i) => { root.preset-action(a, i); }
+                    path: root.path;
+                    files-info: root.files-info;
+                    content-index: root.content-index;
+                    rows: root.rows;
+                    counts: root.counts;
+                    category: root.category;
+                    tags: root.tags;
+                    tag-index <=> root.tag-index;
+                    sort-index <=> root.sort-index;
+                    view-index <=> root.view-index;
+                    query <=> root.query;
+                    busy: root.busy;
+                    progress: root.progress;
+                    status-text: root.status-text;
+                    updates-count: root.updates-count;
+                    checked-count: root.checked-count;
+                    all-checked: root.all-checked;
+                    details-visible: root.details-visible;
+                    details: root.details;
+                    has-folder: root.has-folder;
+                    can-rollback: root.can-rollback;
+                    empty-title: root.empty-title;
+                    empty-text: root.empty-text;
+                    banner: root.banner;
+                    bisect-text: root.bisect-text;
+                    ready-text: root.ready-text;
+                    ready-tone: root.ready-tone;
+                    bisect-done: root.bisect-done;
+                    bisect-auto-available: root.bisect-auto-available;
+                    bisect-auto-running: root.bisect-auto-running;
+                    banner-tone: root.banner-tone;
+                    edit-profile => { root.edit-profile(); }
+                    play => { root.play(); }
+                    check => { root.check(); }
+                    update-all => { root.update-all(); }
+                    cancel => { root.cancel(); }
+                    content-chosen(i) => { root.content-chosen(i); }
+                    channel-chosen(i) => { root.channel-chosen(i); }
+                    open-folder => { root.open-folder(); }
+                    category-chosen(i) => { root.category-chosen(i); }
+                    query-changed(t) => { root.query-changed(t); }
+                    tag-chosen(i) => { root.tag-chosen(i); }
+                    sort-chosen(i) => { root.sort-chosen(i); }
+                    view-chosen(i) => { root.view-chosen(i); }
+                    row-expand(k) => { root.row-expand(k); }
+                    check-all(v) => { root.check-all(v); }
+                    row-clicked(k) => { root.row-clicked(k); }
+                    row-toggled(k, v) => { root.row-toggled(k, v); }
+                    row-update(k) => { root.row-update(k); }
+                    row-action(k, a) => { root.row-action(k, a); }
+                    details-close => { root.details-close(); }
+                    details-action(a) => { root.details-action(a); }
+                    note-edited(t) => { root.note-edited(t); }
+                    bulk(a) => { root.bulk(a); }
+                    more(a) => { root.more(a); }
+                    close-banner => { root.close-banner(); }
+                    bisect(a) => { root.bisect(a); }
+                }
+                if root.page == 1: CatalogPage {
+                    content-index: root.cat-content;
+                    hits: root.cat-hits;
+                    searching: root.cat-searching;
+                    found-text: root.cat-found;
+                    can-more: root.cat-can-more;
+                    categories: root.cat-categories;
+                    category-index <=> root.cat-category;
+                    sort-index <=> root.cat-sort;
+                    query <=> root.cat-query;
+                    only-version <=> root.cat-only-version;
+                    panel-visible: root.cat-panel-visible;
+                    panel: root.cat-panel;
+                    subtitle: root.cat-subtitle;
+                    error: root.cat-error;
+                    source-index: root.cat-source;
+                    cf-available: root.cat-cf-available;
+                    source-chosen(i) => { root.cat-source-chosen(i); }
+                    content-chosen(i) => { root.cat-content-chosen(i); }
+                    query-changed(t) => { root.cat-query-changed(t); }
+                    sort-chosen(i) => { root.cat-sort-chosen(i); }
+                    category-chosen(i) => { root.cat-category-chosen(i); }
+                    only-version-toggled(v) => { root.cat-only-version-toggled(v); }
+                    hit-clicked(id) => { root.cat-hit-clicked(id); }
+                    install(id) => { root.cat-install(id); }
+                    more => { root.cat-more(); }
+                    panel-close => { root.cat-panel-close(); }
+                    open-page(id) => { root.cat-open-page(id); }
+                    from-file => { root.cat-from-file(); }
+                }
+                if root.page == 6: DownloadsPage {
+                    jobs: root.dl-jobs;
+                    selected: root.dl-selected;
+                    title: root.dl-title;
+                    status: root.dl-status;
+                    progress: root.dl-job-progress;
+                    bytes: root.dl-bytes;
+                    speed: root.dl-speed;
+                    eta: root.dl-eta;
+                    files-text: root.dl-files-text;
+                    chart: root.dl-chart;
+                    files: root.dl-files;
+                    can-pause: root.dl-can-pause;
+                    paused: root.dl-paused;
+                    can-move: root.dl-can-move;
+                    can-retry: root.dl-can-retry;
+                    can-cancel: root.dl-can-cancel;
+                    has-finished: root.dl-has-finished;
+                    select(id) => { root.dl-select(id); }
+                    action(a) => { root.dl-action(a); }
+                }
+                if root.page == 2: HistoryPage {
+                    items: root.history;
+                    folder: root.path;
+                    rollback(i) => { root.history-rollback(i); }
+                    refresh => { root.history-refresh(); }
+                    snapshots: root.snapshots;
+                    tab <=> root.history-tab;
+                    snapshot(a, i) => { root.snapshot(a, i); }
+                }
+                if root.page == 3: StatsPage {
+                    data: root.stats;
+                    categories: root.stats-categories;
+                    heaviest: root.stats-heaviest;
+                    sides: root.stats-sides;
+                    abandoned: root.stats-abandoned;
+                    launches: root.stats-launches;
+                    filter(q) => { root.stats-filter(q); }
+                    open-mod(k) => { root.stats-open-mod(k); }
+                    replace(k) => { root.stats-replace(k); }
+                }
+                if root.page == 4: LogPage {
+                    lines: root.log-lines;
+                    copy => { root.log-copy(); }
+                    open-folder => { root.open-data-dir(); }
+                }
+                if root.page == 5: SettingsPage {
+                    sc-rows: root.sc-rows;
+                    sc-capturing: root.sc-capturing;
+                    sc-conflicts: root.sc-conflicts;
+                    sc-capture-start(i) => { root.sc-capture-start(i); }
+                    sc-captured(i, t, c, a, s) => { root.sc-captured(i, t, c, a, s); }
+                    sc-reset(i) => { root.sc-reset(i); }
+                    sc-reset-all => { root.sc-reset-all(); }
+                    minimal-mode <=> root.minimal-mode;
+                    theme-index <=> root.theme-index;
+                    auto-check <=> root.auto-check;
+                    group-by-status <=> root.group-by-status;
+                    expand-deps <=> root.expand-deps;
+                    details-on-select <=> root.details-on-select;
+                    parallel-index <=> root.parallel-index;
+                    version: root.version;
+                    data-dir: root.data-dir;
+                    app-update-check <=> root.app-update-check;
+                    app-update-text: root.app-update-text;
+                    app-update-available: root.app-update-available;
+                    app-update-busy: root.app-update-busy;
+                    app-update-run(i) => { root.app-update-run(i); }
+                    theme-chosen(i) => { root.theme-chosen(i); }
+                    setting-toggled(k, v) => { root.setting-toggled(k, v); }
+                    parallel-chosen(i) => { root.parallel-chosen(i); }
+                    open-data-dir => { root.open-data-dir(); }
+                    open-url(u) => { root.open-url(u); }
+                    language-index <=> root.language-index;
+                    languages: root.languages;
+                    scale-index <=> root.scale-index;
+                    accent-index <=> root.accent-index;
+                    accent-colors: root.accent-colors;
+                    close-to-tray <=> root.close-to-tray;
+                    autostart <=> root.autostart;
+                    tray-available: root.tray-available;
+                    background-check <=> root.background-check;
+                    background-interval-index <=> root.background-interval-index;
+                    background-text: root.background-text;
+                    background-busy: root.background-busy;
+                    language-chosen(i) => { root.language-chosen(i); }
+                    scale-chosen(i) => { root.scale-chosen(i); }
+                    accent-chosen(i) => { root.accent-chosen(i); }
+                    autostart-toggled(v) => { root.autostart-toggled(v); }
+                    background-interval-chosen(i) => { root.background-interval-chosen(i); }
+                    background-check-now => { root.background-check-now(); }
+                    auto-crash <=> root.auto-crash;
+                    bisect-timeout-index <=> root.bisect-timeout-index;
+                    bisect-timeout-chosen(i) => { root.bisect-timeout-chosen(i); }
+                    backups-text: root.backups-text;
+                    backup-days-index <=> root.backup-days-index;
+                    backup-mb-index <=> root.backup-mb-index;
+                    python-backup: root.python-backup;
+                    backup-days-chosen(i) => { root.backup-days-chosen(i); }
+                    backup-mb-chosen(i) => { root.backup-mb-chosen(i); }
+                    backups-prune => { root.backups-prune(); }
+                    settings-export => { root.settings-export(); }
+                    settings-import => { root.settings-import(); }
+                    return-python => { root.return-python(); }
+                }
             }
         }
+
     }
 
     // Уведомления
@@ -1494,6 +1595,34 @@ export component AppWindow inherits Window {
         open-file => { root.crash-open-file(); }
         bisect => { root.crash-bisect(); }
         close => { root.crash-close(); }
+    }
+
+    if root.onboarding: OnboardingDialog {
+        step: root.ob-step;
+        languages: root.ob-languages;
+        language-index <=> root.ob-language-index;
+        theme-index <=> root.ob-theme-index;
+        found: root.ob-found;
+        add-found <=> root.ob-add-found;
+        add-manually <=> root.ob-add-manually;
+        install-state: root.ob-install-state;
+        install <=> root.ob-install;
+        desktop <=> root.ob-desktop;
+        mrpack <=> root.ob-mrpack;
+        protocol <=> root.ob-protocol;
+        theme-chosen(i) => { root.ob-theme-chosen(i); }
+        go(d) => { root.ob-go(d); }
+        skip => { root.ob-skip(); }
+    }
+
+    if root.palette-visible: CommandPalette {
+        query <=> root.palette-query;
+        items: root.palette-items;
+        index: root.palette-index;
+        edited(t) => { root.palette-edited(t); }
+        run(i) => { root.palette-run(i); }
+        move(d) => { root.palette-move(d); }
+        close => { root.palette-close(); }
     }
 
     if root.confirm-visible: ConfirmDialog {

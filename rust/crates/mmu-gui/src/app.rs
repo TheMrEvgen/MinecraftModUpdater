@@ -104,6 +104,8 @@ pub struct App {
     pub(crate) background: crate::background::BackgroundState,
     pub(crate) maint: crate::maintenance::MaintState,
     pub(crate) downloads: crate::downloads::DownloadsState,
+    pub(crate) palette: crate::palette::PaletteState,
+    pub(crate) onboarding: crate::onboarding::OnboardingState,
 }
 
 /// Что сделать по кнопке уведомления.
@@ -803,6 +805,11 @@ impl App {
         } else {
             self.toast(&tr!("Обновлено: {0}, не удалось: {1}", ok, failed.join(", ")), 3);
         }
+        if ok > 0 {
+            if let Some(dir) = self.content_dir() {
+                self.push_undo_transaction(tr!("обновление"), dir);
+            }
+        }
         self.checked.clear();
         self.forget_results();
         self.prune_backups(false);
@@ -829,6 +836,12 @@ impl App {
             }
             "folder" | "pin" | "disable" | "delete" if !e.has_file() => {}
             "favorite" => {
+                let before = self.config.favorites.clone();
+                self.push_undo(tr!("избранное"), move |app| {
+                    app.config.favorites = before;
+                    app.save_config();
+                    app.refresh_rows();
+                });
                 let key = e.key();
                 if let Some(pos) = self.config.favorites.iter().position(|k| *k == key) {
                     self.config.favorites.remove(pos);
@@ -839,6 +852,12 @@ impl App {
                 self.refresh_rows();
             }
             "pin" => {
+                let before = self.config.profile().pinned.clone();
+                self.push_undo(tr!("закрепление"), move |app| {
+                    app.config.profile_mut().pinned = before;
+                    app.save_config();
+                    app.refresh_rows();
+                });
                 let key = e.key();
                 let pinned = &mut self.config.profile_mut().pinned;
                 if pinned.shift_remove(&key).is_none() {
@@ -860,6 +879,22 @@ impl App {
         let disable = picked.iter().any(|e| !e.disabled);
         let errors = self.rename_disabled(picked, disable);
         self.store_results();
+        let changed: Vec<ModEntry> = self
+            .entries
+            .iter()
+            .filter(|e| e.disabled == disable && picked.iter().any(|p| p.key() == e.key()))
+            .cloned()
+            .collect();
+        if !changed.is_empty() {
+            self.push_undo(if disable { tr!("выключение") } else { tr!("включение") }, move |app| {
+                let errors = app.rename_disabled(&changed, !disable);
+                app.store_results();
+                app.refresh_rows();
+                if !errors.is_empty() {
+                    app.toast(&errors.join("\n"), 3);
+                }
+            });
+        }
         if errors.is_empty() {
             let what = if picked.len() == 1 { format!("«{}»", picked[0].name) } else { tr!("Модов: {0}", picked.len()) };
             self.toast(&format!("{what} {}", if disable { tr!("выключен(ы)") } else { tr!("включен(ы)") }), 1);
@@ -913,6 +948,9 @@ impl App {
             }
             app.store_results();
             ui_of(app).set_can_rollback(true);
+            if !removed.is_empty() {
+                app.push_undo_transaction(tr!("удаление"), dir.clone());
+            }
             if errors.is_empty() {
                 app.toast(&tr!("Удалено: {0}", removed.len()), 1);
             } else {
@@ -1317,6 +1355,9 @@ impl App {
         if key == "close_to_tray" {
             self.refresh_tray();
         }
+        if key == "minimal_mode" {
+            self.apply_minimal();
+        }
     }
 
     pub fn set_parallel(&mut self, index: usize) {
@@ -1325,6 +1366,7 @@ impl App {
     }
 
     fn load_settings_page(&self) {
+        self.refresh_shortcuts();
         let ui = ui_of(self);
         ui.set_theme_index(match self.config.theme.as_str() {
             "dark" | "oled" | "contrast" => 1,
@@ -1368,6 +1410,32 @@ impl App {
         match arboard::Clipboard::new().and_then(|mut c| c.set_text(text.join("\n"))) {
             Ok(()) => self.toast(tr!("Журнал скопирован"), 1),
             Err(e) => self.toast(&tr!("Не удалось скопировать: {0}", e), 3),
+        }
+    }
+
+    /// Пункт меню «Ещё» (и те же действия из быстрых команд).
+    pub fn more_action(&mut self, action: &str) {
+        match action {
+            "rollback" => self.rollback_last(),
+            "reread" => self.reread(),
+            "history" => self.page_chosen(2),
+            "snapshot" => self.snapshot_action("create", -1),
+            "crash" => self.crash_open(None),
+            "bisect" => self.bisect_start(),
+            "share" => self.share_open(),
+            "import" => self.import_open(),
+            "mrpack" => self.export_mrpack(),
+            "curseforge" => self.export_curseforge(),
+            "server-pack" => self.export_server_pack(),
+            "server-json" => self.server_json_open(),
+            "malware" => self.malware_scan(true),
+            "integrity" => self.integrity_check(),
+            "prune" => self.prune_backups(true),
+            "migrate" => self.migrate_open(None),
+            "speedup" => self.speedup_open(),
+            "all-packs" => self.all_packs_open(),
+            "migrate-ready" | "ready-dismiss" => self.readiness_action(action),
+            _ => {}
         }
     }
 
@@ -1505,6 +1573,8 @@ pub fn init(ui: &AppWindow) {
         background: Default::default(),
         maint: Default::default(),
         downloads: Default::default(),
+        palette: Default::default(),
+        onboarding: Default::default(),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1558,28 +1628,7 @@ pub fn init(ui: &AppWindow) {
     ui.on_note_edited(|t| { with_app(|a| a.note_edited(&t)); });
     ui.on_bulk(|action| { with_app(|a| a.bulk(&action)); });
     ui.on_more(|action| {
-        with_app(|a| match action.as_str() {
-            "rollback" => a.rollback_last(),
-            "reread" => a.reread(),
-            "history" => a.page_chosen(2),
-            "snapshot" => a.snapshot_action("create", -1),
-            "crash" => a.crash_open(None),
-            "bisect" => a.bisect_start(),
-            "share" => a.share_open(),
-            "import" => a.import_open(),
-            "mrpack" => a.export_mrpack(),
-            "curseforge" => a.export_curseforge(),
-            "server-pack" => a.export_server_pack(),
-            "server-json" => a.server_json_open(),
-            "malware" => a.malware_scan(true),
-            "integrity" => a.integrity_check(),
-            "prune" => a.prune_backups(true),
-            "migrate" => a.migrate_open(None),
-            "speedup" => a.speedup_open(),
-            "all-packs" => a.all_packs_open(),
-            "migrate-ready" | "ready-dismiss" => a.readiness_action(&action),
-            _ => {}
-        });
+        with_app(|a| a.more_action(&action));
     });
     ui.on_tr_ok(|| { with_app(|a| a.transfer_ok()); });
     ui.on_tr_cancel(|| { with_app(|a| a.transfer_cancel()); });
@@ -1645,6 +1694,8 @@ pub fn init(ui: &AppWindow) {
     crate::catalog::connect(ui);
     crate::all_packs::connect(ui);
     crate::downloads::connect(ui);
+    crate::palette::connect(ui);
+    crate::onboarding::connect(ui);
     crate::stats::connect(ui);
     crate::modpacks::connect(ui);
     crate::modpack_tools::connect(ui);
@@ -1652,8 +1703,10 @@ pub fn init(ui: &AppWindow) {
     crate::background::connect(ui);
     with_app(|a| {
         a.apply_theme();
+        a.apply_minimal();
         a.log(&tr!("Minecraft Mod Updater {0} (Rust) запущен", mmu_core::VERSION));
         a.open_profile();
+        a.maybe_onboarding();
         a.app_update_startup();
         a.game_watch_start();
     });

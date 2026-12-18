@@ -1,0 +1,144 @@
+// Мастер первого запуска: язык и тема → сборки → установка программы.
+
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Btn, Card, Check } from "widgets.slint";
+
+component CheckRow inherits HorizontalLayout {
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <length> indent: 0px;
+    spacing: 10px;
+    padding-left: root.indent;
+    Check { checked <=> root.checked; enabled: root.enabled; }
+    Text { text: root.text; color: root.enabled ? Theme.text : Theme.text-faint; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+}
+
+export component OnboardingDialog inherits Rectangle {
+    in property <int> step;
+    in property <[string]> languages;
+    in-out property <int> language-index;
+    in-out property <int> theme-index;
+    in property <[string]> found;
+    in-out property <bool> add-found: true;
+    in-out property <bool> add-manually;
+    /// 0 — можно установить, 1 — уже установлена, 2 — установка недоступна
+    in property <int> install-state;
+    in-out property <bool> install: true;
+    in-out property <bool> desktop: true;
+    in-out property <bool> mrpack: true;
+    in-out property <bool> protocol: true;
+    callback theme-chosen(int);
+    callback go(int);
+    callback skip();
+
+    background: #00000099;
+    TouchArea { }
+
+    Card {
+        width: min(600px, parent.width - 40px);
+        height: min(520px, parent.height - 40px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: Theme.surface;
+        VerticalLayout {
+            padding: 24px;
+            spacing: 12px;
+            Text {
+                text: @tr("Шаг {0} из {1} · {2}", root.step + 1, 3, root.step == 0 ? @tr("Язык и оформление") : root.step == 1 ? @tr("Сборки") : @tr("Установка программы"));
+                color: Theme.text-faint;
+                font-size: 13px;
+            }
+            Text { text: @tr("Добро пожаловать"); color: Theme.text; font-size: 22px; font-weight: 700; }
+
+            if root.step == 0: VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+                Text {
+                    text: @tr("Minecraft Mod Updater следит за модами ваших сборок: находит обновления на Modrinth и CurseForge, ставит их вместе с зависимостями и позволяет откатить любое изменение.");
+                    color: Theme.text-muted;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: "Язык / Language"; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                    ComboBox { width: 220px; model: root.languages; current-index <=> root.language-index; }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: @tr("Тема"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                    ComboBox {
+                        width: 220px;
+                        model: [@tr("Как в системе"), @tr("Тёмная"), @tr("Светлая")];
+                        current-index <=> root.theme-index;
+                        selected => { root.theme-chosen(self.current-index); }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+
+            if root.step == 1: VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 10px;
+                Text {
+                    text: root.found.length > 0
+                        ? @tr("Найдено сборок в лаунчерах: {0}. Программа добавит их в список слева — откройте любую, и она проверит моды.", root.found.length)
+                        : @tr("Сборок в Prism Launcher, MultiMC, Modrinth App, CurseForge и официальном лаунчере не найдено. Укажите папку игры — ту, где лежит папка mods.");
+                    color: Theme.text-muted;
+                    wrap: word-wrap;
+                }
+                if root.found.length > 0: Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 8px;
+                    background: Theme.surface2;
+                    ScrollView {
+                        width: parent.width;
+                        height: parent.height;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 2px;
+                            for name in root.found: Text { text: name; color: Theme.text; height: 24px; vertical-alignment: center; overflow: elide; }
+                        }
+                    }
+                }
+                if root.found.length > 0: CheckRow { text: @tr("Добавить найденные сборки"); checked <=> root.add-found; }
+                CheckRow { text: @tr("Указать папку игры вручную после мастера"); checked <=> root.add-manually; }
+                if root.found.length == 0: Rectangle { vertical-stretch: 1; }
+            }
+
+            if root.step == 2: VerticalLayout {
+                vertical-stretch: 1;
+                spacing: 10px;
+                Text {
+                    text: root.install-state == 1
+                        ? @tr("Программа уже установлена — всё готово.")
+                        : root.install-state == 2
+                        ? @tr("Установка доступна в собранной программе (.exe) для Windows — этот шаг можно пропустить.")
+                        : @tr("Программа запущена просто как .exe-файл. Установка займёт пару секунд и не требует прав администратора; удалить можно через «Установку и удаление программ».");
+                    color: Theme.text-muted;
+                    wrap: word-wrap;
+                }
+                if root.install-state == 0: CheckRow { text: @tr("Установить программу"); checked <=> root.install; }
+                if root.install-state == 0: CheckRow { indent: 28px; enabled: root.install; text: @tr("Ярлык на рабочем столе"); checked <=> root.desktop; }
+                if root.install-state == 0: CheckRow { indent: 28px; enabled: root.install; text: @tr("Открывать файлы .mrpack двойным щелчком"); checked <=> root.mrpack; }
+                if root.install-state == 0: CheckRow {
+                    indent: 28px;
+                    enabled: root.install;
+                    text: @tr("Открывать ссылки modupdater:// (кнопки «Открыть в Mod Updater» на сайтах)");
+                    checked <=> root.protocol;
+                }
+                Rectangle { vertical-stretch: 1; }
+                Text { text: @tr("Всё это можно поменять потом в «Настройках»."); color: Theme.text-faint; font-size: 12.5px; wrap: word-wrap; }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Btn { kind: 2; text: @tr("Пропустить"); clicked => { root.skip(); } }
+                Rectangle { horizontal-stretch: 1; }
+                if root.step > 0: Btn { text: @tr("Назад"); clicked => { root.go(-1); } }
+                Btn { kind: 1; text: root.step == 2 ? @tr("Готово") : @tr("Далее"); clicked => { root.go(1); } }
+            }
+        }
+    }
+}

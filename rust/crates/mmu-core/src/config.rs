@@ -164,6 +164,13 @@ pub fn data_dir() -> PathBuf {
     }
 }
 
+static FIRST_RUN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+
+/// Настроек не было до этого запуска (первое чтение — в [`Config::load`]).
+pub fn first_run() -> bool {
+    FIRST_RUN.get().copied().unwrap_or(false)
+}
+
 pub fn config_path() -> PathBuf {
     data_dir().join("config.json")
 }
@@ -194,6 +201,7 @@ impl Config {
     /// стабильной — плюс сборки и связи с GitHub, заведённые в alpha.
     pub fn load() -> Config {
         let path = config_path();
+        FIRST_RUN.get_or_init(|| !path.is_file());
         let mut config = match Config::load_from(&path) {
             Ok(config) => config,
             Err(_) => {

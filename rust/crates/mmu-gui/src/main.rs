@@ -12,6 +12,8 @@ mod launch_check;
 mod all_packs;
 mod downloads;
 mod maintenance;
+mod palette;
+mod onboarding;
 mod migrate;
 mod links;
 mod manual;

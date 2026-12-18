@@ -164,8 +164,10 @@ export component StatusPill inherits Rectangle {
 // Квадратный флажок
 export component Check inherits Rectangle {
     in-out property <bool> checked;
+    in property <bool> enabled: true;
     callback toggled(bool);
     width: 18px;
+    opacity: enabled ? 1 : 0.45;
     height: 18px;
     border-radius: 4px;
     border-width: checked ? 0 : 1.5px;
@@ -173,6 +175,7 @@ export component Check inherits Rectangle {
     background: checked ? Theme.accent : transparent;
     if checked: Icon { source: @image-url("icons/check.svg"); width: 13px; height: 13px; tint: Theme.accent-text; }
     touch := TouchArea {
+        enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.checked = !root.checked; root.toggled(root.checked); }
     }

@@ -373,6 +373,11 @@ export component ModsPage inherits Rectangle {
     in property <bool> bisect-auto-running;
     in property <int> channel-index;
     // Наборы модов: названия, применённый (-1 — свой набор)
+    // Режим «Минимум»: только список и большая кнопка «Обновить всё»
+    in property <bool> minimal;
+    // Растёт — фокус в поиск (Ctrl+F)
+    in property <int> focus-search;
+    changed focus-search => { search-field.focus(); }
     in property <[string]> presets;
     in property <int> preset-active: -1;
     in property <bool> presets-visible;
@@ -447,7 +452,7 @@ export component ModsPage inherits Rectangle {
         HorizontalLayout {
             spacing: 10px;
             Text { text: root.profile-name; color: Theme.text; font-size: 26px; font-weight: 700; vertical-alignment: center; overflow: elide; }
-            Rectangle {
+            if !root.minimal: Rectangle {
                 width: 30px;
                 height: 30px;
                 y: (parent.height - self.height) / 2;
@@ -461,6 +466,8 @@ export component ModsPage inherits Rectangle {
             Btn { has-icon: true; icon: @image-url("icons/refresh.svg"); text: @tr("Проверить"); enabled: !root.busy && root.has-folder; clicked => { root.check(); } }
             Btn {
                 kind: 1;
+                height: root.minimal ? 48px : 36px;
+                y: (parent.height - self.height) / 2;
                 has-icon: true;
                 icon: @image-url("icons/download.svg");
                 text: root.updates-count > 0 ? @tr("Обновить всё (") + root.updates-count + ")" : @tr("Обновить всё");
@@ -471,7 +478,7 @@ export component ModsPage inherits Rectangle {
         }
 
         // Вкладки контента
-        HorizontalLayout {
+        if !root.minimal: HorizontalLayout {
             spacing: 8px;
             alignment: start;
             TabBtn { text: @tr("Моды"); icon: @image-url("icons/package.svg"); active: root.content-index == 0; clicked => { root.content-chosen(0); } }
@@ -596,7 +603,7 @@ export component ModsPage inherits Rectangle {
         }
 
         // Карточки-фильтры
-        HorizontalLayout {
+        if !root.minimal: HorizontalLayout {
             spacing: 10px;
             alignment: start;
             FilterCard { count: root.counts[0]; title: @tr("Все"); active: root.category == 0; clicked => { root.category-chosen(0); } }
@@ -610,7 +617,7 @@ export component ModsPage inherits Rectangle {
         // Поиск, выбор, метки, сортировка
         HorizontalLayout {
             spacing: 10px;
-            Field {
+            search-field := Field {
                 horizontal-stretch: 1;
                 text <=> root.query;
                 has-icon: true;
@@ -618,21 +625,21 @@ export component ModsPage inherits Rectangle {
                 placeholder: @tr("Поиск: название, файл, заметка — tag:, side:client, is:fav, is:pinned");
                 edited(t) => { root.query-changed(t); }
             }
-            HorizontalLayout {
+            if !root.minimal: HorizontalLayout {
                 horizontal-stretch: 0;
                 spacing: 8px;
                 Check { y: (parent.height - self.height) / 2; checked: root.all-checked; toggled(v) => { root.check-all(v); } }
                 Text { text: @tr("Выбрать все"); color: Theme.text; vertical-alignment: center; }
             }
-            ComboBox { horizontal-stretch: 0; width: 190px; model: root.tags; current-index <=> root.tag-index; selected => { root.tag-chosen(self.current-index); } }
-            ComboBox {
+            if !root.minimal: ComboBox { horizontal-stretch: 0; width: 190px; model: root.tags; current-index <=> root.tag-index; selected => { root.tag-chosen(self.current-index); } }
+            if !root.minimal: ComboBox {
                 horizontal-stretch: 0;
                 width: 150px;
                 model: [@tr("Все"), @tr("Только мои"), @tr("Дерево")];
                 current-index <=> root.view-index;
                 selected => { root.view-chosen(self.current-index); }
             }
-            ComboBox {
+            if !root.minimal: ComboBox {
                 horizontal-stretch: 0;
                 width: 210px;
                 model: [@tr("Сначала важное"), @tr("По имени"), @tr("Недавно обновлённые"), @tr("По размеру")];
