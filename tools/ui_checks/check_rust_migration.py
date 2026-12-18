@@ -132,6 +132,10 @@ def later(dialog):
     pump(0.3)
     dialog.grab().save(f"{SHOTS}/01_offer.png")
     shots["size"] = dialog.findChildren(type(dialog.progress_text))
+    shots["go"] = dialog.go_btn.text()
+    dialog.notes_toggle.click()
+    pump(0.2)
+    dialog.grab().save(f"{SHOTS}/01b_offer_notes.png")
     dialog.later_btn.click()
 
 
@@ -141,8 +145,23 @@ pump(1.5)
 check("окно показано и снимок сделан", os.path.exists(f"{SHOTS}/01_offer.png"))
 check("«Позже» запомнено", bool(w.settings.get("rust_offer_later")))
 texts = [lbl.text() for lbl in shots.get("size", [])]
-check(f"размеры в окне: 12 МБ вместо 44 МБ — {[t for t in texts if 'МБ' in t][:2]}",
-      any("12 МБ" == t for t in texts) and any("44 МБ" in t and "4 раза" in t for t in texts))
+check(f"размеры в окне: в 4 раза меньше, 12 МБ вместо 44 МБ — {[t for t in texts if 'МБ' in t or 'раза' in t][:2]}",
+      any(t == "12 МБ вместо 44 МБ" for t in texts) and any(t == "В 4 раза меньше" for t in texts))
+check(f"бета — приглашение в тестирование: «{shots.get('go')}»", shots.get("go") == "Попробовать бету")
+
+# 1b. Стабильный выпуск — «Перейти»; крестик — то же, что «Не сейчас»
+from ui.rust_offer import RustMigrationDialog  # noqa: E402
+
+stable = self_update.Release(**{**RELEASE.__dict__, "version": "4.0.0", "tag": "rust-v4.0.0", "prerelease": False})
+light = RustMigrationDialog(w, w.tokens, stable, app_config.APP_VERSION,
+                            44 * 1024 * 1024, True, "C:/Users/me/AppData/Local/MinecraftModUpdater/python_version")
+light.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
+light.show()
+pump(0.3)
+light.grab().save(f"{SHOTS}/03_offer_stable.png")
+check(f"стабильная — «{light.go_btn.text()}»", light.go_btn.text() == "Перейти на новую версию")
+light.hero.close_btn.click()
+check("крестик — «Не сейчас»", light.later and not light.skipped)
 
 # 2. Сразу после «Позже» повторная проверка окно не показывает
 w.settings["rust_offer_last_check"] = 0

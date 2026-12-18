@@ -139,7 +139,7 @@ class AppMixin:
     def _open_rust_migration(self):
         import rust_migration
         import self_update
-        from ui.dialogs import RustMigrationDialog
+        from ui.rust_offer import RustMigrationDialog
         release = getattr(self, "_rust_release", None)
         if release is None:
             return
