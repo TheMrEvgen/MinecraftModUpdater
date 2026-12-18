@@ -154,6 +154,15 @@ export component ShortcutList inherits VerticalLayout {
     callback captured(int, string, bool, bool, bool);
     callback reset(int);
     spacing: 2px;
+    // Ловит нажатие вне строк: при начале записи список строк пересоздаётся, и фокус внутри строки потерялся бы
+    capture := FocusScope {
+        height: 0px;
+        key-pressed(event) => {
+            if root.capturing < 0 { return reject; }
+            root.captured(root.capturing, event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift);
+            return accept;
+        }
+    }
     for row[i] in root.rows: HorizontalLayout {
         height: 34px;
         spacing: 10px;
@@ -179,15 +188,6 @@ export component ShortcutList inherits VerticalLayout {
                 clicked => {
                     root.capture-start(i);
                     capture.focus();
-                }
-            }
-            capture := FocusScope {
-                width: 0;
-                height: 0;
-                key-pressed(event) => {
-                    if root.capturing != i { return reject; }
-                    root.captured(i, event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift);
-                    return accept;
                 }
             }
         }
