@@ -14,11 +14,15 @@ use crate::app::{post, ui_of, App};
 use crate::ChoiceItem;
 
 /// Что открыто в окне выбора.
-enum Choice {
+pub(crate) enum Choice {
     /// Клонирование сборки: имя исходной
     Clone { source: String, saves: bool },
     /// Перенос настроек игры в сборку `target` из одной из `sources`
     Options { target: String, sources: Vec<String>, checked: Vec<bool> },
+    /// Переход на другую версию игры
+    Migrate(crate::migrate::Migration),
+    /// Моды оптимизации к установке
+    Speedup { items: Vec<mmu_core::migrate::Candidate>, checked: Vec<bool> },
 }
 
 #[derive(Default)]
@@ -27,7 +31,9 @@ pub struct MaintState {
     malware_checked: HashSet<PathBuf>,
     /// Сборки, о лишних библиотеках которых уже сказали в этом сеансе
     unused_told: HashSet<String>,
-    choice: Option<Choice>,
+    pub(crate) choice: Option<Choice>,
+    /// Выпуски Minecraft, новые первыми (загружаются раз за сеанс)
+    pub(crate) releases: Vec<String>,
     /// Обновления при прошлом запуске программы по сборкам (точка отсчёта для `is:new`)
     seen_baseline: std::collections::HashMap<String, Option<std::collections::HashMap<String, String>>>,
 }
@@ -527,11 +533,14 @@ impl App {
 
     // ------------------------------------------------------------------ Окно выбора
 
-    fn show_choice(&mut self, choice: Choice) {
+    pub(crate) fn show_choice(&mut self, choice: Choice) {
         let ui = ui_of(self);
         ui.set_cd_error(SharedString::new());
         ui.set_cd_busy(false);
+        ui.set_cd_lines(ModelRc::default());
         match &choice {
+            Choice::Migrate(m) => self.migrate_render(m),
+            Choice::Speedup { items, checked } => self.speedup_render(items, checked),
             Choice::Clone { source, saves } => {
                 let profile = self.config.profiles.get(source).cloned().unwrap_or_default();
                 let target = clone_target(&profile.game_dir());
@@ -598,22 +607,26 @@ impl App {
     pub fn choice_toggled(&mut self, index: usize, value: bool) {
         match self.maint.choice.as_mut() {
             Some(Choice::Clone { saves, .. }) => *saves = value,
-            Some(Choice::Options { checked, .. }) => {
+            Some(Choice::Options { checked, .. }) | Some(Choice::Speedup { checked, .. }) => {
                 if let Some(c) = checked.get_mut(index) {
                     *c = value;
                 }
             }
+            Some(Choice::Migrate(m)) => m.disable = value,
             None => {}
         }
     }
 
-    pub fn choice_picked(&mut self, _index: usize) {
+    pub fn choice_picked(&mut self, index: usize) {
+        if matches!(self.maint.choice, Some(Choice::Migrate(_))) {
+            return self.migrate_picked(index);
+        }
         if let Some(choice) = self.maint.choice.take() {
             self.show_choice(choice); // Счётчики настроек — для выбранной сборки
         }
     }
 
-    pub fn choice_cancel(&mut self) {
+    pub(crate) fn choice_cancel(&mut self) {
         self.maint.choice = None;
         ui_of(self).set_cd_visible(false);
     }
@@ -621,6 +634,8 @@ impl App {
     pub fn choice_ok(&mut self) {
         let ui = ui_of(self);
         match self.maint.choice.take() {
+            Some(Choice::Migrate(m)) => self.migrate_go(m),
+            Some(Choice::Speedup { items, checked }) => self.speedup_go(items, checked),
             Some(Choice::Clone { source, saves }) => {
                 let name = ui.get_cd_name().trim().to_string();
                 if name.is_empty() || self.config.profiles.contains_key(&name) {

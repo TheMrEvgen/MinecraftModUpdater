@@ -1,6 +1,6 @@
 // Перенос сборки в другой лаунчер, строка «Поделиться» и импорт строки сборки.
 
-import { ComboBox, TextEdit } from "std-widgets.slint";
+import { ComboBox, TextEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Btn, Card, Field, Check, Icon } from "widgets.slint";
 
@@ -238,6 +238,12 @@ export struct ChoiceItem {
     checked: bool,
 }
 
+/// Строка списка в окне выбора: tone 1 — готово, 2 — предупреждение, 3 — ошибка
+export struct ChoiceLine {
+    text: string,
+    tone: int,
+}
+
 // Окно выбора: поле названия, выпадающий список и пункты с галочками (клонирование, перенос настроек игры)
 export component ChoiceDialog inherits Rectangle {
     in property <string> caption;
@@ -249,6 +255,7 @@ export component ChoiceDialog inherits Rectangle {
     in property <[string]> picks;
     in-out property <int> pick-index;
     in property <[ChoiceItem]> items;
+    in property <[ChoiceLine]> lines;
     in property <string> note;
     in property <string> error;
     in property <string> ok-text;
@@ -280,6 +287,31 @@ export component ChoiceDialog inherits Rectangle {
                 model: root.picks;
                 current-index <=> root.pick-index;
                 selected => { root.pick-changed(self.current-index); }
+            }
+            if root.lines.length > 0: Rectangle {
+                height: min(root.lines.length * 26px + 12px, 300px);
+                border-radius: 8px;
+                background: Theme.surface2;
+                ScrollView {
+                    width: parent.width;
+                    height: parent.height;
+                    VerticalLayout {
+                        padding: 6px;
+                        for line in root.lines: HorizontalLayout {
+                            height: 26px;
+                            spacing: 8px;
+                            padding-left: 6px;
+                            Icon {
+                                source: line.tone == 1 ? @image-url("icons/check_circle.svg") : @image-url("icons/error.svg");
+                                tint: Theme.tone(line.tone);
+                                width: 16px;
+                                height: 16px;
+                                y: 5px;
+                            }
+                            Text { text: line.text; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        }
+                    }
+                }
             }
             for item[i] in root.items: HorizontalLayout {
                 spacing: 10px;

@@ -5,9 +5,9 @@ import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
 import { ModpackDialog, PackTaskDialog, ManualFilesDialog, ManualRow, JobCard, JobItem } from "modpack_dialog.slint";
-import { TransferDialog, TextDialog, CrashDialog, CrashSuspect, CrashFix, ChoiceDialog, ChoiceItem } from "tools_dialogs.slint";
+import { TransferDialog, TextDialog, CrashDialog, CrashSuspect, CrashFix, ChoiceDialog, ChoiceItem, ChoiceLine } from "tools_dialogs.slint";
 
-export { ChoiceItem, Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
+export { ChoiceItem, ChoiceLine, Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
 
 export struct ProfileItem {
     name: string,
@@ -941,6 +941,8 @@ export component AppWindow inherits Window {
     in property <string> bisect-text;
     in property <bool> bisect-done;
     callback bisect(string);
+    in property <string> ready-text;
+    in property <int> ready-tone;
     // Разбор вылета
     in property <bool> crash-visible;
     in property <[string]> crash-files;
@@ -1036,6 +1038,7 @@ export component AppWindow inherits Window {
     in property <[string]> cd-picks;
     in-out property <int> cd-pick-index;
     in property <[ChoiceItem]> cd-items;
+    in property <[ChoiceLine]> cd-lines;
     in property <string> cd-note;
     in property <string> cd-error;
     in property <string> cd-ok-text;
@@ -1098,6 +1101,8 @@ export component AppWindow inherits Window {
                 empty-text: root.empty-text;
                 banner: root.banner;
                 bisect-text: root.bisect-text;
+                ready-text: root.ready-text;
+                ready-tone: root.ready-tone;
                 bisect-done: root.bisect-done;
                 bisect-auto-available: root.bisect-auto-available;
                 bisect-auto-running: root.bisect-auto-running;
@@ -1370,6 +1375,7 @@ export component AppWindow inherits Window {
         picks: root.cd-picks;
         pick-index <=> root.cd-pick-index;
         items: root.cd-items;
+        lines: root.cd-lines;
         note: root.cd-note;
         error: root.cd-error;
         ok-text: root.cd-ok-text;

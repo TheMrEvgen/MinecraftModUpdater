@@ -404,6 +404,9 @@ export component ModsPage inherits Rectangle {
     in property <int> banner-tone: 2;
     // Поиск проблемного мода: текст шага и найден ли виновник
     in property <string> bisect-text;
+    // «Вышла новая версия Minecraft»: сколько модов уже готовы
+    in property <string> ready-text;
+    in property <int> ready-tone;
     in property <bool> bisect-done;
 
     callback edit-profile();
@@ -568,6 +571,30 @@ export component ModsPage inherits Rectangle {
             }
         }
 
+        if root.ready-text != "": Rectangle {
+            border-radius: Theme.radius;
+            background: Theme.tone(root.ready-tone).transparentize(88%);
+            border-width: 1px;
+            border-color: Theme.tone(root.ready-tone).transparentize(60%);
+            HorizontalLayout {
+                padding: 10px;
+                padding-left: 12px;
+                spacing: 8px;
+                Icon { source: @image-url("icons/arrow_up_circle.svg"); tint: Theme.tone(root.ready-tone); y: 6px; }
+                Text { text: root.ready-text; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                Btn { kind: 1; text: @tr("Подробнее"); clicked => { root.more("migrate-ready"); } }
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    y: 4px;
+                    border-radius: 6px;
+                    background: rx.has-hover ? Theme.surface3 : transparent;
+                    Icon { source: @image-url("icons/x.svg"); tint: Theme.text-muted; width: 14px; height: 14px; }
+                    rx := TouchArea { mouse-cursor: pointer; clicked => { root.more("ready-dismiss"); } }
+                }
+            }
+        }
+
         // Карточки-фильтры
         HorizontalLayout {
             spacing: 10px;
@@ -723,6 +750,9 @@ export component ModsPage inherits Rectangle {
                 MenuRow { text: @tr("Открыть папку"); icon: @image-url("icons/folder.svg"); clicked => { root.open-folder(); } }
                 MenuRow { text: @tr("История изменений"); icon: @image-url("icons/history.svg"); clicked => { root.more("history"); } }
                 MenuRow { text: @tr("Создать снимок сборки"); icon: @image-url("icons/camera.svg"); clicked => { root.more("snapshot"); } }
+                Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+                MenuRow { text: @tr("Перейти на другую версию Minecraft…"); icon: @image-url("icons/arrow_up_circle.svg"); clicked => { root.more("migrate"); } }
+                MenuRow { text: @tr("Ускорить сборку…"); icon: @image-url("icons/trending_up.svg"); clicked => { root.more("speedup"); } }
                 Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
                 MenuRow { text: @tr("Разобрать вылет…"); icon: @image-url("icons/bug.svg"); clicked => { root.more("crash"); } }
                 MenuRow { text: @tr("Найти проблемный мод…"); icon: @image-url("icons/box_search.svg"); clicked => { root.more("bisect"); } }

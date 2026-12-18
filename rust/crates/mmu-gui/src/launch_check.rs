@@ -193,7 +193,7 @@ impl App {
         });
     }
 
-    fn after_launcher_change(&mut self, name: &str, loader_version: &str) {
+    pub(crate) fn after_launcher_change(&mut self, name: &str, loader_version: &str) {
         if let Some(profile) = self.config.profiles.get_mut(name) {
             profile.loader_version = loader_version.to_string();
         }

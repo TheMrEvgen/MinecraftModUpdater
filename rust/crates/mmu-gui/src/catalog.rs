@@ -36,7 +36,7 @@ pub struct CatalogState {
     selected: Option<String>,
     installing: HashSet<String>,
     /// Поставленные в этом запуске: (сборка, проект)
-    installed_now: HashSet<(String, String)>,
+    pub(crate) installed_now: HashSet<(String, String)>,
     rows: Rc<VecModel<HitRow>>,
     debounce: slint::Timer,
     opened: bool,
@@ -138,7 +138,7 @@ fn plain_text(body: &str) -> String {
 }
 
 impl App {
-    fn installed_ids(&self, content: Content) -> HashSet<String> {
+    pub(crate) fn installed_ids(&self, content: Content) -> HashSet<String> {
         let profile = self.config.current_profile.clone();
         let mut ids: HashSet<String> = match self.results.get(&(profile.clone(), content)) {
             Some(entries) => entries.iter().filter_map(|e| e.project_id.clone()).collect(),

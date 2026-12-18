@@ -10,6 +10,7 @@ mod icons;
 mod instance;
 mod launch_check;
 mod maintenance;
+mod migrate;
 mod links;
 mod manual;
 mod modpack_tools;

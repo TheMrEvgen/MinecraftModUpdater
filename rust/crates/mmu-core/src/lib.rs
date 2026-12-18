@@ -57,6 +57,7 @@ pub mod launchers;
 pub mod loaders;
 pub mod maintenance;
 pub mod malware;
+pub mod migrate;
 pub mod model;
 pub mod modpack;
 pub mod modpack_maint;

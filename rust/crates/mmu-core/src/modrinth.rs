@@ -67,6 +67,23 @@ impl Version {
     }
 }
 
+/// Версия Minecraft из справочника Modrinth.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+pub struct GameVersion {
+    pub version: String,
+    #[serde(default)]
+    pub version_type: String,
+    #[serde(default)]
+    pub date: String,
+}
+
+/// Выпуски Minecraft (без снапшотов), новые первыми.
+pub fn releases(list: &[GameVersion]) -> Vec<String> {
+    let mut list: Vec<&GameVersion> = list.iter().filter(|v| v.version_type == "release").collect();
+    list.sort_by(|a, b| b.date.cmp(&a.date));
+    list.into_iter().map(|v| v.version.clone()).collect()
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 pub struct Project {
     pub id: String,
@@ -292,6 +309,11 @@ impl Client {
     /// Полные сведения о проекте (GET /project/{id}): описание, галерея, ссылки.
     pub fn project(&self, project_id: &str) -> Result<serde_json::Value> {
         self.get(&format!("/project/{project_id}"), &[])
+    }
+
+    /// Справочник версий Minecraft (GET /tag/game_version).
+    pub fn game_versions(&self) -> Result<Vec<GameVersion>> {
+        self.get("/tag/game_version", &[])
     }
 
     /// Сведения о проектах (GET /projects?ids=[...]). Ключ — id проекта.

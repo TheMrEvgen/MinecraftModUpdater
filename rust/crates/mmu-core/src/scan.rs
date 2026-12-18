@@ -212,14 +212,14 @@ fn entry_keys(e: &ModEntry) -> Vec<String> {
 }
 
 /// Известные несовместимые пары модов, которые каталоги не отмечают (часто их нет на Modrinth вовсе).
-const KNOWN_CONFLICTS: [(&str, &str); 13] = [
+pub(crate) const KNOWN_CONFLICTS: [(&str, &str); 13] = [
     ("sodium", "optifine"), ("sodium", "optifabric"), ("iris", "optifine"), ("iris", "optifabric"),
     ("embeddium", "optifine"), ("rubidium", "optifine"), ("oculus", "optifine"),
     ("sodium", "embeddium"), ("sodium", "rubidium"), ("embeddium", "rubidium"),
     ("starlight", "phosphor"), ("lithium", "canary"), ("lithium", "radium"),
 ];
 
-fn conflict_ids(e: &ModEntry) -> Vec<&'static str> {
+pub(crate) fn conflict_ids(e: &ModEntry) -> Vec<&'static str> {
     let names = KNOWN_CONFLICTS.iter().flat_map(|(a, b)| [*a, *b]);
     if let Some(slug) = e.slug.as_deref().filter(|s| !s.is_empty() && e.source() == "Modrinth") {
         return names.filter(|n| *n == slug).take(1).collect();

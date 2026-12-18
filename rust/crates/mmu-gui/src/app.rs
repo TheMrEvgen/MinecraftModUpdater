@@ -312,6 +312,7 @@ impl App {
         let mode = self.view_mode();
         ui.set_view_index(view::ViewMode::ALL.iter().position(|m| *m == mode).unwrap_or(0) as i32);
         self.refresh_presets();
+        self.refresh_readiness();
         let rows = view::build_view(&self.entries, &personal, self.category, &self.query, self.tag.as_deref(), self.sort, group, mode);
         let project_type = self.content.project_type();
         let expand_all = self.config.setting_bool("expand_dependencies", false);
@@ -701,6 +702,7 @@ impl App {
                 if mods {
                     self.check_loader_requirements();
                     self.tell_unused();
+                    self.readiness_check();
                 }
             }
             Err(e) => self.toast(&tr!("Проверка не удалась: {0}", format!("{:#}", e)), 3),
@@ -733,14 +735,20 @@ impl App {
             self.toast(tr!("Обновлять нечего"), 0);
             return;
         }
+        let snapshot = picked.len() > 1; // Снимок перед массовым обновлением — к нему можно вернуться
+        self.run_update(picked, "update", snapshot);
+    }
+
+    /// Ставит `latest` каждой записи одной операцией `kind` (её можно откатить на странице «История»).
+    pub(crate) fn run_update(&mut self, picked: Vec<ModEntry>, kind: &'static str, snapshot: bool) {
         let locked = install::locked_files(&picked);
         if !locked.is_empty() {
             self.toast(&tr!("Файлы заняты — закройте игру: {0}", locked.join(", ")), 3);
             return;
         }
         let Some(dir) = self.content_dir() else { return };
-        if picked.len() > 1 {
-            self.auto_snapshot("update_all"); // Снимок перед массовым обновлением — к нему можно вернуться
+        if snapshot {
+            self.auto_snapshot("update_all");
         }
         self.cancel = Arc::new(AtomicBool::new(false));
         let cancel = self.cancel.clone();
@@ -751,7 +759,7 @@ impl App {
         std::thread::spawn(move || {
             let client = Client::default();
             let refs: Vec<&ModEntry> = picked.iter().collect();
-            let mut tx = Transaction::new(&dir, "update");
+            let mut tx = Transaction::new(&dir, kind);
             let outcomes = install::update_all(
                 client.agent(),
                 &refs,
@@ -1389,6 +1397,7 @@ fn kind_title(kind: &str) -> &'static str {
         "update" => tr!("Обновление"),
         "remove" => tr!("Удаление"),
         "install" => tr!("Установка"),
+        "migrate" => tr!("Переход на другую версию игры"),
         "restore" | "snapshot" => tr!("Восстановление снимка"),
         "import" => tr!("Импорт"),
         "add" => tr!("Добавление файлов"),
@@ -1559,6 +1568,9 @@ pub fn init(ui: &AppWindow) {
             "malware" => a.malware_scan(true),
             "integrity" => a.integrity_check(),
             "prune" => a.prune_backups(true),
+            "migrate" => a.migrate_open(None),
+            "speedup" => a.speedup_open(),
+            "migrate-ready" | "ready-dismiss" => a.readiness_action(&action),
             _ => {}
         });
     });
