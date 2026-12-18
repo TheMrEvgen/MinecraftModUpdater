@@ -373,6 +373,24 @@ pub fn query_words(query: &str) -> Vec<String> {
     words
 }
 
+/// Проект на Modrinth не обновлялся больше года.
+pub fn is_abandoned(e: &ModEntry) -> bool {
+    crate::stats::days_since(&e.project_updated, chrono::Utc::now()).is_some_and(|d| d > crate::stats::ABANDONED_DAYS)
+}
+
+/// Помечает обновления, которых не было в `baseline` (что было при прошлом запуске: проект → версия), и возвращает
+/// нынешние обновления для запоминания. `baseline` None — первый запуск: всё считается старым.
+pub fn mark_new_updates(entries: &mut [ModEntry], baseline: Option<&HashMap<String, String>>) -> HashMap<String, String> {
+    let mut current = HashMap::new();
+    for e in entries.iter_mut() {
+        e.is_new = false;
+        let (Some(pid), Some(version)) = (e.project_id.clone(), e.new_version().map(str::to_string)) else { continue };
+        e.is_new = baseline.is_some_and(|b| b.get(&pid) != Some(&version));
+        current.insert(pid, version);
+    }
+    current
+}
+
 /// Поиск: все слова запроса есть в тексте мода; `tag:` — по меткам, `is:` — по состоянию.
 pub fn matches_query(e: &ModEntry, p: &Personal, query: &str) -> bool {
     let text = search_text(e, p);
@@ -389,6 +407,10 @@ pub fn matches_query(e: &ModEntry, p: &Personal, query: &str) -> bool {
             "is:update" => is_updatable(e, p),
             "is:problem" => is_problem(e),
             "is:unused" => e.unused.is_some() && !e.disabled,
+            "is:new" => e.is_new,
+            "is:note" => !p.note(e).trim().is_empty(),
+            "is:lib" => e.categories.iter().any(|c| c == "library"),
+            "is:abandoned" => is_abandoned(e),
             "side:client" => e.server_side == "unsupported",
             "side:server" => e.client_side == "unsupported",
             "side:both" => e.client_side == "required" && e.server_side == "required",

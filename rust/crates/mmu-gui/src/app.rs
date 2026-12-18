@@ -311,6 +311,7 @@ impl App {
         let group = self.config.setting_bool("group_by_status", true);
         let mode = self.view_mode();
         ui.set_view_index(view::ViewMode::ALL.iter().position(|m| *m == mode).unwrap_or(0) as i32);
+        self.refresh_presets();
         let rows = view::build_view(&self.entries, &personal, self.category, &self.query, self.tag.as_deref(), self.sort, group, mode);
         let project_type = self.content.project_type();
         let expand_all = self.config.setting_bool("expand_dependencies", false);
@@ -690,6 +691,9 @@ impl App {
                 self.log(&tr!("Проверено: {0} файлов, обновлений {1}", report.entries.len(), updates));
                 self.entries = report.entries;
                 let mods = key.1 == Content::Mods;
+                if mods {
+                    self.mark_new_updates();
+                }
                 self.checked_at.insert(key.clone());
                 self.results.insert(key, self.entries.clone());
                 self.checked.retain(|f| self.entries.iter().any(|e| &e.row_key() == f));
@@ -1331,6 +1335,7 @@ impl App {
         self.refresh_app_update();
         self.load_background_settings();
         self.load_game_settings();
+        self.load_data_settings();
     }
 
     pub fn page_chosen(&mut self, page: i32) {
@@ -1567,6 +1572,18 @@ pub fn init(ui: &AppWindow) {
     ui.on_cd_pick_changed(|i| { with_app(|a| a.choice_picked(i as usize)); });
     ui.on_cd_ok(|| { with_app(|a| a.choice_ok()); });
     ui.on_cd_cancel(|| { with_app(|a| a.choice_cancel()); });
+    ui.on_backup_days_chosen(|i| { with_app(|a| a.set_backup_days(i as usize)); });
+    ui.on_backup_mb_chosen(|i| { with_app(|a| a.set_backup_mb(i as usize)); });
+    ui.on_backups_prune(|| {
+        with_app(|a| {
+            a.prune_backups(true);
+            a.load_data_settings();
+        });
+    });
+    ui.on_settings_export(|| { with_app(|a| a.settings_export()); });
+    ui.on_settings_import(|| { with_app(|a| a.settings_import()); });
+    ui.on_return_python(|| { with_app(|a| a.return_python()); });
+    ui.on_preset_action(|action, i| { with_app(|a| a.preset_action(&action, i)); });
     ui.on_close_banner(|| { with_app(|a| a.close_banner()); });
     ui.on_history_rollback(|i| { with_app(|a| a.history_rollback(i as usize)); });
     ui.on_history_refresh(|| { with_app(|a| a.refresh_history()); });

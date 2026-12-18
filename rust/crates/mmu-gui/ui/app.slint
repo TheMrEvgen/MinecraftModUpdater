@@ -334,6 +334,16 @@ component SettingsPage inherits Rectangle {
     in-out property <bool> auto-crash;
     in-out property <int> bisect-timeout-index;
     callback bisect-timeout-chosen(int);
+    in property <string> backups-text;
+    in-out property <int> backup-days-index;
+    in-out property <int> backup-mb-index;
+    in property <string> python-backup;
+    callback backup-days-chosen(int);
+    callback backup-mb-chosen(int);
+    callback backups-prune();
+    callback settings-export();
+    callback settings-import();
+    callback return-python();
     background: Theme.bg;
     ScrollView {
         VerticalLayout {
@@ -534,6 +544,48 @@ component SettingsPage inherits Rectangle {
                         if root.app-update-available: Btn { y: 6px; kind: 1; text: @tr("Обновить"); enabled: !root.app-update-busy; clicked => { root.app-update-run(true); } }
                         Btn { y: 6px; text: @tr("Проверить"); enabled: !root.app-update-busy; clicked => { root.app-update-run(false); } }
                     }
+                    if root.python-backup != "": HorizontalLayout {
+                        min-height: 44px;
+                        spacing: 8px;
+                        Text { text: root.python-backup; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; font-size: 13px; }
+                        Btn { y: 6px; has-icon: true; icon: @image-url("icons/undo.svg"); text: @tr("Вернуться на прежнюю версию"); clicked => { root.return-python(); } }
+                    }
+                }
+            }
+
+            Card {
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 8px;
+                    SectionTitle { text: @tr("ДАННЫЕ"); }
+                    if root.backups-text != "": Text { text: root.backups-text; color: Theme.text-muted; wrap: word-wrap; font-size: 13px; }
+                    HorizontalLayout {
+                        min-height: 44px;
+                        Text { text: @tr("Хранить бэкапы операций"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                        ComboBox {
+                            width: 220px;
+                            model: [@tr("{0} дней", 7), @tr("{0} дней", 30), @tr("{0} дней", 90), @tr("Всегда")];
+                            current-index <=> root.backup-days-index;
+                            selected => { root.backup-days-chosen(self.current-index); }
+                        }
+                    }
+                    HorizontalLayout {
+                        min-height: 44px;
+                        Text { text: @tr("Место под бэкапы одной папки"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+                        ComboBox {
+                            width: 220px;
+                            model: [@tr("{0} МБ", 256), @tr("{0} ГБ", 1), @tr("{0} ГБ", 4), @tr("Без ограничения")];
+                            current-index <=> root.backup-mb-index;
+                            selected => { root.backup-mb-chosen(self.current-index); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Btn { has-icon: true; icon: @image-url("icons/trash.svg"); text: @tr("Очистить старые бэкапы"); clicked => { root.backups-prune(); } }
+                        Btn { has-icon: true; icon: @image-url("icons/share.svg"); text: @tr("Экспорт настроек…"); clicked => { root.settings-export(); } }
+                        Btn { has-icon: true; icon: @image-url("icons/import.svg"); text: @tr("Импорт настроек…"); clicked => { root.settings-import(); } }
+                    }
                 }
             }
 
@@ -697,6 +749,10 @@ export component AppWindow inherits Window {
     in property <string> game-version;
     in property <string> loader-title;
     in property <int> channel-index;
+    in property <[string]> presets;
+    in property <int> preset-active: -1;
+    in property <bool> presets-visible;
+    callback preset-action(string, int);
     in property <string> path;
     in property <string> files-info;
     in property <int> content-index;
@@ -761,6 +817,16 @@ export component AppWindow inherits Window {
     in-out property <bool> auto-crash;
     in-out property <int> bisect-timeout-index;
     callback bisect-timeout-chosen(int);
+    in property <string> backups-text;
+    in-out property <int> backup-days-index;
+    in-out property <int> backup-mb-index;
+    in property <string> python-backup;
+    callback backup-days-chosen(int);
+    callback backup-mb-chosen(int);
+    callback backups-prune();
+    callback settings-export();
+    callback settings-import();
+    callback return-python();
     in property <bool> loader-update;
     callback loader-clicked();
     in property <bool> bisect-auto-available;
@@ -1003,6 +1069,10 @@ export component AppWindow inherits Window {
                 loader-update: root.loader-update;
                 loader-clicked => { root.loader-clicked(); }
                 channel-index: root.channel-index;
+                presets: root.presets;
+                preset-active: root.preset-active;
+                presets-visible: root.presets-visible;
+                preset-action(a, i) => { root.preset-action(a, i); }
                 path: root.path;
                 files-info: root.files-info;
                 content-index: root.content-index;
@@ -1154,6 +1224,16 @@ export component AppWindow inherits Window {
                 auto-crash <=> root.auto-crash;
                 bisect-timeout-index <=> root.bisect-timeout-index;
                 bisect-timeout-chosen(i) => { root.bisect-timeout-chosen(i); }
+                backups-text: root.backups-text;
+                backup-days-index <=> root.backup-days-index;
+                backup-mb-index <=> root.backup-mb-index;
+                python-backup: root.python-backup;
+                backup-days-chosen(i) => { root.backup-days-chosen(i); }
+                backup-mb-chosen(i) => { root.backup-mb-chosen(i); }
+                backups-prune => { root.backups-prune(); }
+                settings-export => { root.settings-export(); }
+                settings-import => { root.settings-import(); }
+                return-python => { root.return-python(); }
             }
         }
     }

@@ -372,6 +372,11 @@ export component ModsPage inherits Rectangle {
     in property <bool> bisect-auto-available;
     in property <bool> bisect-auto-running;
     in property <int> channel-index;
+    // Наборы модов: названия, применённый (-1 — свой набор)
+    in property <[string]> presets;
+    in property <int> preset-active: -1;
+    in property <bool> presets-visible;
+    callback preset-action(string, int);
     in property <string> path;
     in property <string> files-info;
     in property <int> content-index;
@@ -481,6 +486,11 @@ export component ModsPage inherits Rectangle {
                 text: root.channel-index == 0 ? @tr("Только релизы") : root.channel-index == 1 ? @tr("Релизы и бета") : @tr("Все версии");
                 dropdown: true;
                 clicked => { channel-menu.show(); }
+            }
+            if root.presets-visible: preset-chip := Chip {
+                text: root.preset-active >= 0 ? @tr("Набор: {0}", root.presets[root.preset-active]) : @tr("Набор: свой");
+                dropdown: true;
+                clicked => { preset-menu.show(); }
             }
             Rectangle {
                 horizontal-stretch: 1;
@@ -650,6 +660,31 @@ export component ModsPage inherits Rectangle {
                 Btn { y: 8px; has-icon: true; icon: @image-url("icons/power.svg"); text: @tr("Выключить / включить"); enabled: !root.busy; clicked => { root.bulk("disable"); } }
                 Btn { y: 8px; kind: 3; has-icon: true; icon: @image-url("icons/trash.svg"); text: @tr("Удалить"); enabled: !root.busy; clicked => { root.bulk("delete"); } }
                 Btn { y: 8px; kind: 2; text: @tr("Снять выбор"); clicked => { root.bulk("clear"); } }
+            }
+        }
+    }
+
+    preset-menu := PopupWindow {
+        x: channel-chip.absolute-position.x - root.absolute-position.x + channel-chip.width + 8px;
+        y: channel-chip.absolute-position.y - root.absolute-position.y + channel-chip.height + 4px;
+        width: 300px;
+        Rectangle {
+            background: Theme.surface2;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            VerticalLayout {
+                padding: 6px;
+                for name[i] in root.presets: MenuRow { has-icon: false; text: (i == root.preset-active ? "✓ " : "    ") + name; clicked => { root.preset-action("apply", i); } }
+                if root.presets.length > 0: Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+                MenuRow { text: @tr("Сохранить включённые моды как набор…"); icon: @image-url("icons/plus.svg"); clicked => { root.preset-action("save", -1); } }
+                if root.preset-active >= 0: MenuRow { text: @tr("Удалить набор «{0}»", root.presets[root.preset-active]); icon: @image-url("icons/trash.svg"); clicked => { root.preset-action("delete", root.preset-active); } }
+                if root.presets.length > 0 && root.preset-active < 0: Text {
+                    text: @tr("Набор — какие моды включены. Выберите набор, чтобы включить ровно его моды.");
+                    color: Theme.text-faint;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
             }
         }
     }

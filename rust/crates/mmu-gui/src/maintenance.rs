@@ -28,6 +28,8 @@ pub struct MaintState {
     /// Сборки, о лишних библиотеках которых уже сказали в этом сеансе
     unused_told: HashSet<String>,
     choice: Option<Choice>,
+    /// Обновления при прошлом запуске программы по сборкам (точка отсчёта для `is:new`)
+    seen_baseline: std::collections::HashMap<String, Option<std::collections::HashMap<String, String>>>,
 }
 
 /// Найденное в одном файле: путь, вирус ли, пояснения.
@@ -60,6 +62,27 @@ fn clone_target(source: &Path) -> PathBuf {
         n += 1;
     }
     candidate
+}
+
+/// «Хранить бэкапы операций»: дней (0 — всегда)
+const BACKUP_DAYS: [i64; 4] = [7, 30, 90, 0];
+/// «Место под бэкапы одной папки»: МБ (0 — без ограничения)
+const BACKUP_MB: [i64; 4] = [256, 1024, 4096, 0];
+
+/// Копия Python-версии, оставшаяся после перехода: (файл, версия). Самая новая, если их несколько.
+fn python_backup() -> Option<(PathBuf, String)> {
+    let folder = mmu_core::config::python_data_dir()?.join("python_version");
+    let mut found: Vec<(PathBuf, String)> = std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let version = name.strip_prefix("ModUpdater-")?.strip_suffix(".exe")?.to_string();
+            Some((e.path(), version))
+        })
+        .collect();
+    found.sort_by_key(|(p, _)| std::fs::metadata(p).and_then(|m| m.modified()).ok());
+    found.pop()
 }
 
 impl App {
@@ -229,8 +252,145 @@ impl App {
                     };
                     app.toast(&text, if removed > 0 { 1 } else { 0 });
                     app.refresh_history();
+                    app.load_data_settings();
                 }
             });
+        });
+    }
+
+    // ------------------------------------------------------------------ Настройки: данные и возврат на прежнюю версию
+
+    /// Карточка «Данные» и кнопка возврата на прежнюю версию в «Настройках».
+    pub(crate) fn load_data_settings(&self) {
+        let ui = ui_of(self);
+        let days = self.config.setting_i64("backup_max_days", 30);
+        let megabytes = self.config.setting_i64("backup_max_mb", 1024);
+        ui.set_backup_days_index(BACKUP_DAYS.iter().position(|d| *d == days).unwrap_or(1) as i32);
+        ui.set_backup_mb_index(BACKUP_MB.iter().position(|m| *m == megabytes).unwrap_or(1) as i32);
+        let text = self
+            .content_dir()
+            .filter(|d| d.is_dir())
+            .map(|dir| {
+                let usage = maintenance::backups_usage(&dir);
+                tr!(
+                    "Бэкапы папки {0} занимают {1} (операции {2}, снимки {3}).",
+                    self.content.folder(),
+                    mmu_core::view::format_size(usage.total()),
+                    mmu_core::view::format_size(usage.transactions),
+                    mmu_core::view::format_size(usage.snapshots)
+                )
+            })
+            .unwrap_or_default();
+        ui.set_backups_text(text.into());
+        let python = python_backup()
+            .map(|(_, version)| tr!("Прежняя версия {0} сохранена — на неё можно вернуться в любой момент.", version))
+            .unwrap_or_default();
+        ui.set_python_backup(python.into());
+    }
+
+    pub fn set_backup_days(&mut self, index: usize) {
+        self.config.set_setting("backup_max_days", BACKUP_DAYS.get(index).copied().unwrap_or(30));
+        self.save_config();
+    }
+
+    pub fn set_backup_mb(&mut self, index: usize) {
+        self.config.set_setting("backup_max_mb", BACKUP_MB.get(index).copied().unwrap_or(1024));
+        self.save_config();
+    }
+
+    pub fn settings_export(&mut self) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title(tr!("Экспорт настроек"))
+            .set_file_name("mod-updater-settings.json")
+            .add_filter("JSON", &["json"])
+            .save_file()
+        else {
+            return;
+        };
+        match self.config.export_to(&path) {
+            Ok(()) => self.toast(&tr!("Настройки сохранены в {0}", file_name(&path)), 1),
+            Err(e) => self.toast(&tr!("Не удалось сохранить файл: {0}", format!("{e:#}")), 3),
+        }
+    }
+
+    pub fn settings_import(&mut self) {
+        let Some(path) = rfd::FileDialog::new().set_title(tr!("Импорт настроек")).add_filter("JSON", &["json"]).pick_file() else { return };
+        let imported = match mmu_core::config::Config::import_from(&path) {
+            Ok(config) => config,
+            Err(e) => {
+                self.toast(&format!("{e:#}"), 2);
+                return;
+            }
+        };
+        let text = tr!(
+            "В файле {0} сборок, {1} заметок, {2} избранных.\n\nЗаменить текущие настройки или добавить сборки и заметки к имеющимся?",
+            imported.profiles.len(),
+            imported.mod_notes.len(),
+            imported.favorites.len()
+        );
+        let replace = imported.clone();
+        self.confirm3(
+            tr!("Импорт настроек"),
+            &text,
+            tr!("Добавить"),
+            tr!("Заменить всё"),
+            move |app| {
+                app.config.merge_from(imported);
+                app.after_import();
+            },
+            move |app| {
+                let keep_current = app.config.current_profile.clone();
+                let extra_window = app.config.extra.get("window").cloned();
+                app.config = replace;
+                if let Some(window) = extra_window {
+                    app.config.extra.insert("window".into(), window);
+                }
+                if app.config.profiles.contains_key(&keep_current) {
+                    app.config.current_profile = keep_current;
+                }
+                app.config.normalize();
+                app.after_import();
+            },
+        );
+    }
+
+    fn after_import(&mut self) {
+        self.save_config();
+        self.forget_results();
+        self.refresh_profiles();
+        self.apply_theme();
+        self.open_profile();
+        self.toast(tr!("Настройки импортированы."), 1);
+    }
+
+    /// Возврат на Python-версию: её копия встаёт на место этой программы, Python-версия запускается, эта закрывается.
+    pub fn return_python(&mut self) {
+        let Some((backup, version)) = python_backup() else { return };
+        let text = tr!("Программа закроется, и запустится версия {0} — со всеми теми же сборками и настройками. Перейти на новую версию можно будет снова из её окна предложения.", version);
+        self.confirm(tr!("Вернуться на прежнюю версию?"), &text, tr!("Вернуться"), false, move |app| {
+            let result = (|| -> anyhow::Result<PathBuf> {
+                let current = std::env::current_exe()?;
+                let staged = mmu_core::self_update::downloads_folder().join(format!("ModUpdater-{version}.exe"));
+                std::fs::create_dir_all(staged.parent().unwrap_or(Path::new(".")))?;
+                std::fs::copy(&backup, &staged)?; // Копия в папке настроек остаётся
+                mmu_core::self_update::replace_executable(&staged, &current)?;
+                Ok(current)
+            })();
+            match result {
+                Ok(exe) => {
+                    // Python-версия не предлагает снова ту же версию на Rust
+                    app.config.set_setting("rust_offer_skip", env!("CARGO_PKG_VERSION"));
+                    app.save_config();
+                    crate::instance::stop();
+                    match std::process::Command::new(&exe).spawn() {
+                        Ok(_) => {
+                            let _ = slint::quit_event_loop();
+                        }
+                        Err(e) => app.toast(&tr!("Прежняя версия на месте, но не запустилась ({0}) — откройте программу заново", e), 3),
+                    }
+                }
+                Err(e) => app.toast(&tr!("Не удалось вернуть прежнюю версию: {0}", format!("{e:#}")), 3),
+            }
         });
     }
 
@@ -248,6 +408,121 @@ impl App {
             ui_of(app).set_query("is:unused".into());
             app.set_query("is:unused");
         });
+    }
+
+    // ------------------------------------------------------------------ Наборы модов
+
+    /// Наборы текущей сборки: название → ключи включённых модов (`profile["presets"]`, как у Python-версии).
+    fn presets(&self) -> Vec<(String, Vec<String>)> {
+        self.config
+            .profile()
+            .extra
+            .get("presets")
+            .and_then(|v| v.as_object())
+            .map(|m| m.iter().map(|(k, v)| (k.clone(), serde_json::from_value(v.clone()).unwrap_or_default())).collect())
+            .unwrap_or_default()
+    }
+
+    fn save_presets(&mut self, presets: Vec<(String, Vec<String>)>) {
+        let map: serde_json::Map<String, serde_json::Value> =
+            presets.into_iter().map(|(k, v)| (k, serde_json::to_value(v).unwrap_or_default())).collect();
+        self.config.profile_mut().extra.insert("presets".into(), serde_json::Value::Object(map));
+        self.save_config();
+        self.refresh_presets();
+    }
+
+    /// Чип «Набор» на странице модов: список наборов и применённый (включены ровно его моды).
+    pub(crate) fn refresh_presets(&self) {
+        let ui = ui_of(self);
+        let mods = self.content == Content::Mods && self.entries.iter().any(|e| e.has_file());
+        let presets = self.presets();
+        let current = maintenance::enabled_keys(&self.entries);
+        let active = presets.iter().position(|(_, keys)| {
+            let mut keys = keys.clone();
+            keys.sort();
+            keys == current
+        });
+        let names: Vec<SharedString> = presets.iter().map(|(n, _)| n.as_str().into()).collect();
+        ui.set_presets(ModelRc::new(VecModel::from(names)));
+        ui.set_preset_active(active.map(|i| i as i32).unwrap_or(-1));
+        ui.set_presets_visible(mods);
+    }
+
+    pub fn preset_action(&mut self, action: &str, index: i32) {
+        let presets = self.presets();
+        let picked = usize::try_from(index).ok().and_then(|i| presets.get(i)).cloned();
+        match (action, picked) {
+            ("save", _) => self.preset_name_open(),
+            ("apply", Some((name, keys))) => self.apply_preset(&name, &keys),
+            ("delete", Some((name, _))) => {
+                let text = tr!("Удалить набор «{0}»? Моды не изменятся.", name);
+                self.confirm(tr!("Удалить набор"), &text, tr!("Удалить"), true, move |app| {
+                    let rest: Vec<(String, Vec<String>)> = app.presets().into_iter().filter(|(n, _)| *n != name).collect();
+                    app.save_presets(rest);
+                });
+            }
+            _ => {}
+        }
+    }
+
+    /// Сохраняет включённые сейчас моды как набор с этим названием (то же название — перезапись).
+    pub(crate) fn preset_save(&mut self, name: &str) {
+        let keys = maintenance::enabled_keys(&self.entries);
+        let count = keys.len();
+        let mut presets = self.presets();
+        match presets.iter_mut().find(|(n, _)| n == name) {
+            Some((_, old)) => *old = keys,
+            None => presets.push((name.to_string(), keys)),
+        }
+        self.save_presets(presets);
+        self.toast(&tr!("Набор «{0}» сохранён: {1} модов.", name, count), 1);
+    }
+
+    fn apply_preset(&mut self, name: &str, keys: &[String]) {
+        let (enable, disable) = maintenance::preset_plan(&self.entries, keys);
+        if enable.is_empty() && disable.is_empty() {
+            self.toast(&tr!("Набор «{0}» уже применён.", name), 0);
+            return;
+        }
+        let (enable, disable): (Vec<ModEntry>, Vec<ModEntry>) =
+            (enable.into_iter().cloned().collect(), disable.into_iter().cloned().collect());
+        if let Some(dir) = self.content_dir() {
+            if crate::tools::game_running(dir.parent().unwrap_or(&dir)) {
+                self.toast(tr!("Закройте игру: пока она запущена, Windows не даёт трогать файлы модов."), 2);
+                return;
+            }
+        }
+        let mut errors = self.rename_disabled(&disable, true);
+        errors.extend(self.rename_disabled(&enable, false));
+        self.store_results();
+        self.refresh_rows();
+        if errors.is_empty() {
+            self.toast(&tr!("Набор «{0}»: включено {1}, выключено {2}.", name, enable.len(), disable.len()), 1);
+        } else {
+            self.toast(&errors.join("\n"), 3);
+        }
+    }
+
+    // ------------------------------------------------------------------ Новое с прошлого раза
+
+    /// Помечает обновления, которых не было при прошлом запуске программы, и запоминает нынешние (`last_seen`).
+    pub(crate) fn mark_new_updates(&mut self) {
+        let name = self.config.current_profile.clone();
+        if !self.maint.seen_baseline.contains_key(&name) {
+            let saved = self.config.extra.get("last_seen").and_then(|v| v.get(&name)).and_then(|v| serde_json::from_value(v.clone()).ok());
+            self.maint.seen_baseline.insert(name.clone(), saved);
+        }
+        let baseline = self.maint.seen_baseline.get(&name).cloned().flatten();
+        let current = mmu_core::view::mark_new_updates(&mut self.entries, baseline.as_ref());
+        if baseline.is_none() {
+            self.maint.seen_baseline.insert(name.clone(), Some(current.clone())); // Первый раз: точка отсчёта
+        }
+        let seen = self.config.extra.entry("last_seen").or_insert_with(|| serde_json::json!({}));
+        if !seen.is_object() {
+            *seen = serde_json::json!({});
+        }
+        seen[name.as_str()] = serde_json::to_value(current).unwrap_or_default();
+        self.save_config();
     }
 
     // ------------------------------------------------------------------ Окно выбора

@@ -149,6 +149,9 @@ pub fn alpha_data_dir() -> Option<PathBuf> {
 }
 
 /// Папка данных: общая с Python-версией, у alpha — своя.
+/// Признак файла экспорта настроек (общий с Python-версией)
+pub const EXPORT_FORMAT: &str = "minecraft-mod-updater-settings";
+
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("MODUPDATER_DATA_DIR").or_else(|| std::env::var_os("MODUPDATER_ALPHA_DIR")) {
         return PathBuf::from(dir); // Для тестов и песочниц
@@ -260,6 +263,58 @@ impl Config {
 
     pub fn save(&self) -> Result<()> {
         self.save_to(&config_path())
+    }
+
+    /// Экспорт настроек в один файл (тот же формат, что у Python-версии): сборки, настройки, метки, заметки,
+    /// избранное — без положения окна.
+    pub fn export_to(&self, path: &Path) -> Result<()> {
+        let mut data = serde_json::to_value(self)?;
+        if let Some(map) = data.as_object_mut() {
+            map.remove("window");
+            map.insert("format".into(), EXPORT_FORMAT.into());
+            map.insert("app_version".into(), env!("CARGO_PKG_VERSION").into());
+        }
+        fs::write(path, serde_json::to_vec_pretty(&data)?).with_context(|| tr!("не записывается {0}", path.display()))?;
+        Ok(())
+    }
+
+    /// Читает файл экспорта настроек. Ошибка — если это не файл настроек программы.
+    pub fn import_from(path: &Path) -> Result<Config> {
+        let raw = fs::read(path).with_context(|| tr!("Не удалось прочитать файл: {0}", path.display()))?;
+        let mut data: Value = serde_json::from_slice(&raw).map_err(|e| anyhow::anyhow!(tr!("Не удалось прочитать файл: {0}", e)))?;
+        if data.get("format").and_then(Value::as_str) != Some(EXPORT_FORMAT) {
+            anyhow::bail!(tr!("Это не файл настроек Minecraft Mod Updater."));
+        }
+        if let Some(map) = data.as_object_mut() {
+            map.remove("format");
+            map.remove("app_version");
+            map.remove("window");
+        }
+        let mut config: Config = serde_json::from_value(data)?;
+        config.normalize();
+        Ok(config)
+    }
+
+    /// Добавляет из импортированных настроек сборки (занятые имена — с пометкой «(импорт)»), метки, заметки и
+    /// избранное, ничего не удаляя.
+    pub fn merge_from(&mut self, other: Config) {
+        for (name, profile) in other.profiles {
+            let name = if self.profiles.contains_key(&name) { tr!("{0} (импорт)", name) } else { name };
+            if !self.profiles.contains_key(&name) {
+                self.profiles.insert(name, profile);
+            }
+        }
+        for (key, tags) in other.mod_tags {
+            self.mod_tags.entry(key).or_insert(tags);
+        }
+        for (key, note) in other.mod_notes {
+            self.mod_notes.entry(key).or_insert(note);
+        }
+        for fav in other.favorites {
+            if !self.favorites.contains(&fav) {
+                self.favorites.push(fav);
+            }
+        }
     }
 
     pub fn profile(&self) -> &Profile {
@@ -381,5 +436,37 @@ mod tests {
         assert_eq!(config.current_profile, "Default");
         assert_eq!(config.unique_name("Default"), "Default (2)");
         assert_eq!(config.unique_name(" "), "Сборка");
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+
+    #[test]
+    fn export_import_and_merge() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let mut config = Config::default();
+        config.normalize();
+        config.profiles.insert("Pack".into(), Profile { mods_path: "C:\\p".into(), ..Default::default() });
+        config.mod_notes.insert("k".into(), "note".into());
+        config.extra.insert("window".into(), serde_json::json!({"geometry": "x"}));
+        config.export_to(&path).unwrap();
+        let raw: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(raw["format"], EXPORT_FORMAT);
+        assert!(raw.get("window").is_none());
+
+        let imported = Config::import_from(&path).unwrap();
+        assert_eq!(imported.profiles["Pack"].mods_path, "C:\\p");
+        let mut mine = Config::default();
+        mine.normalize();
+        mine.profiles.insert("Pack".into(), Profile::default());
+        mine.merge_from(imported);
+        assert!(mine.profiles.contains_key(&tr!("{0} (импорт)", "Pack")));
+        assert_eq!(mine.mod_notes["k"], "note");
+
+        fs::write(&path, b"{\"profiles\": {}}").unwrap();
+        assert!(Config::import_from(&path).is_err());
     }
 }

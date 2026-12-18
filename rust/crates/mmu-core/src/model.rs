@@ -171,6 +171,9 @@ pub struct ModEntry {
     pub web_url: Option<String>,
     /// Похоже, лишняя библиотека: пояснение (см. [`crate::unused`])
     pub unused: Option<String>,
+    /// Обновление появилось после прошлого запуска программы (`is:new`)
+    #[serde(skip)]
+    pub is_new: bool,
 }
 
 impl ModEntry {

@@ -25,6 +25,8 @@ enum TextMode {
     GithubLink(String),
     /// Отчёт только для чтения (сравнение сборок)
     Report,
+    /// Название нового набора модов
+    PresetName,
 }
 
 #[derive(Default)]
@@ -438,6 +440,21 @@ impl App {
         }
     }
 
+    /// Окно названия нового набора модов.
+    pub(crate) fn preset_name_open(&mut self) {
+        let ui = ui_of(self);
+        self.tools.text = Some(TextMode::PresetName);
+        ui.set_td_caption(tr!("Новый набор").into());
+        ui.set_td_title(tr!("Название набора").into());
+        ui.set_td_text(tr!("Например, «Для записи видео» или «Слабый ПК». В набор попадут моды, которые сейчас включены; набор с тем же названием перезапишется.").into());
+        ui.set_td_value(SharedString::new());
+        ui.set_td_read_only(false);
+        ui.set_td_check_text(SharedString::new());
+        ui.set_td_ok_text(tr!("Сохранить").into());
+        ui.set_td_error(SharedString::new());
+        ui.set_td_visible(true);
+    }
+
     /// Отчёт в окне с текстом: его можно прочитать и скопировать.
     pub(crate) fn show_report(&mut self, caption: &str, title: &str, text: &str, value: &str) {
         let ui = ui_of(self);
@@ -531,6 +548,16 @@ impl App {
                     }
                     Err(e) => self.toast(&tr!("Не удалось сохранить связь: {0}", format!("{:#}", e)), 3),
                 }
+            }
+            Some(TextMode::PresetName) => {
+                let name = ui.get_td_value().trim().replace('\n', " ");
+                if name.is_empty() {
+                    ui.set_td_error(tr!("Введите название набора.").into());
+                    self.tools.text = Some(TextMode::PresetName);
+                    return;
+                }
+                self.text_cancel();
+                self.preset_save(&name);
             }
             other => {
                 self.tools.text = other;
