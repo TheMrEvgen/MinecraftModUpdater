@@ -530,6 +530,8 @@ impl App {
         let profile_name = self.config.current_profile.clone();
         let installed = self.installed_ids(Content::Mods);
         self.toast(&tr!("Устанавливаем модов: {0}…", ids.len()), 0);
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let dl = self.track(&tr!("Ускорение «{0}»", profile_name), "mods", cancel.clone());
         std::thread::spawn(move || {
             let client = Sources::default();
             let mut seen: HashSet<String> = installed;
@@ -551,7 +553,10 @@ impl App {
                     _ => missing.push(id.clone()),
                 }
             }
-            let outcomes = catalog::install(client.modrinth.agent(), &items, &names, &dir, &|_, _, _| {}, &AtomicBool::new(false));
+            let outcomes = mmu_core::downloads::with_job(Some(dl.clone()), || {
+                catalog::install(client.modrinth.agent(), &items, &names, &dir, &|_, _, _| {}, &cancel)
+            });
+            crate::downloads::finish_outcomes(&dl, &outcomes, cancel.load(std::sync::atomic::Ordering::Relaxed));
             post(move |app| {
                 let ok: Vec<&str> = names.iter().zip(&outcomes).filter(|(_, o)| o.is_ok()).map(|(n, _)| n.as_str()).collect();
                 let failed: Vec<String> = names.iter().zip(&outcomes).filter(|(_, o)| !o.is_ok()).map(|(n, o)| format!("{n} ({o:?})")).collect();

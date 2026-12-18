@@ -566,9 +566,14 @@ impl App {
     fn catalog_run_install(&mut self, id: String, dir: std::path::PathBuf, plan: catalog::Plan, names: Vec<String>) {
         let profile_name = self.config.current_profile.clone();
         self.log(&tr!("Установка из каталога: {0} → {1}", names.join(", "), dir.display()));
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let dl = self.track(&tr!("Установка: {0}", names.join(", ")), "mods", cancel.clone());
         std::thread::spawn(move || {
             let client = Client::default();
-            let outcomes = catalog::install(client.agent(), &plan.items, &names, &dir, &|_, _, _| {}, &AtomicBool::new(false));
+            let outcomes = mmu_core::downloads::with_job(Some(dl.clone()), || {
+                catalog::install(client.agent(), &plan.items, &names, &dir, &|_, _, _| {}, &cancel)
+            });
+            crate::downloads::finish_outcomes(&dl, &outcomes, cancel.load(std::sync::atomic::Ordering::Relaxed));
             let ids: Vec<String> = plan.items.iter().map(|(p, _)| p.clone()).collect();
             post(move |app| {
                 app.catalog.installing.remove(&id);

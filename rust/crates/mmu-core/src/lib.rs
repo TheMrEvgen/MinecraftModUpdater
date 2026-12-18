@@ -42,6 +42,7 @@ pub mod content;
 pub mod crash;
 pub mod curseforge;
 pub mod detect;
+pub mod downloads;
 pub mod exporters;
 pub mod game;
 pub mod github;

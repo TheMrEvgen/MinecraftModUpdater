@@ -5,9 +5,10 @@ import { ModsPage, ModRow, DetailsData } from "mods_page.slint";
 import { CatalogPage, HitRow, HitDetails } from "catalog_page.slint";
 import { StatsPage, StatsData, BarItem, AbandonedItem, LaunchBar } from "stats_page.slint";
 import { ModpackDialog, PackTaskDialog, ManualFilesDialog, ManualRow, JobCard, JobItem } from "modpack_dialog.slint";
+import { DownloadsPage, DlJob, DlFile } from "downloads_page.slint";
 import { TransferDialog, TextDialog, CrashDialog, CrashSuspect, CrashFix, ChoiceDialog, ChoiceItem, ChoiceLine, AllPacksDialog, PackRow } from "tools_dialogs.slint";
 
-export { ChoiceItem, ChoiceLine, PackRow, Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
+export { DlJob, DlFile, ChoiceItem, ChoiceLine, PackRow, Theme, ModRow, DetailsData, HitRow, HitDetails, StatsData, BarItem, AbandonedItem, LaunchBar, JobItem, ManualRow }
 
 export struct ProfileItem {
     name: string,
@@ -45,6 +46,10 @@ component Sidebar inherits Rectangle {
     in property <int> current;
     in property <int> page;
     in-out property <bool> collapsed;
+    // Идущие загрузки: сколько и общий прогресс
+    in property <int> dl-active;
+    in property <float> dl-progress;
+    in property <string> dl-text;
     callback profile-chosen(int);
     callback add-profile();
     callback page-chosen(int);
@@ -154,6 +159,23 @@ component Sidebar inherits Rectangle {
 
         NavItem { text: @tr("Моды"); icon: @image-url("icons/package.svg"); active: root.page == 0; collapsed: root.collapsed; clicked => { root.page-chosen(0); } }
         NavItem { text: @tr("Каталог"); icon: @image-url("icons/compass.svg"); active: root.page == 1; collapsed: root.collapsed; clicked => { root.page-chosen(1); } }
+        NavItem { text: @tr("Загрузки"); icon: @image-url("icons/download.svg"); active: root.page == 6; collapsed: root.collapsed; clicked => { root.page-chosen(6); } }
+        if root.dl-active > 0: Rectangle {
+            height: root.collapsed ? 8px : 30px;
+            VerticalLayout {
+                padding-left: root.collapsed ? 14px : 42px;
+                padding-right: 14px;
+                spacing: 4px;
+                if !root.collapsed: Text { text: root.dl-text; color: Theme.text-faint; font-size: 11.5px; overflow: elide; }
+                Rectangle {
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.surface3;
+                    Rectangle { x: 0; width: parent.width * clamp(root.dl-progress, 0, 1); border-radius: 2px; background: Theme.accent; }
+                }
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { root.page-chosen(6); } }
+        }
         NavItem { text: @tr("История"); icon: @image-url("icons/history.svg"); active: root.page == 2; collapsed: root.collapsed; clicked => { root.page-chosen(2); } }
         NavItem { text: @tr("Статистика"); icon: @image-url("icons/bar_chart.svg"); active: root.page == 3; collapsed: root.collapsed; clicked => { root.page-chosen(3); } }
         NavItem { text: @tr("Журнал"); icon: @image-url("icons/terminal.svg"); active: root.page == 4; collapsed: root.collapsed; clicked => { root.page-chosen(4); } }
@@ -808,6 +830,29 @@ export component AppWindow inherits Window {
     // Остальные страницы
     in property <[HistoryItem]> history;
     in property <[string]> log-lines;
+    // Загрузки
+    in property <int> dl-active;
+    in property <float> dl-progress;
+    in property <string> dl-text;
+    in property <[DlJob]> dl-jobs;
+    in property <int> dl-selected;
+    in property <string> dl-title;
+    in property <string> dl-status;
+    in property <float> dl-job-progress;
+    in property <string> dl-bytes;
+    in property <string> dl-speed;
+    in property <string> dl-eta;
+    in property <string> dl-files-text;
+    in property <[float]> dl-chart;
+    in property <[DlFile]> dl-files;
+    in property <bool> dl-can-pause;
+    in property <bool> dl-paused;
+    in property <bool> dl-can-move;
+    in property <bool> dl-can-retry;
+    in property <bool> dl-can-cancel;
+    in property <bool> dl-has-finished;
+    callback dl-select(int);
+    callback dl-action(string);
     in-out property <int> theme-index;
     in-out property <bool> auto-check;
     in-out property <bool> group-by-status;
@@ -1070,6 +1115,9 @@ export component AppWindow inherits Window {
             current: root.current-profile;
             page: root.page;
             collapsed <=> root.sidebar-collapsed;
+            dl-active: root.dl-active;
+            dl-progress: root.dl-progress;
+            dl-text: root.dl-text;
             profile-chosen(i) => { root.profile-chosen(i); }
             add-profile => { root.add-profile(); }
             page-chosen(p) => { root.page-chosen(p); }
@@ -1175,6 +1223,27 @@ export component AppWindow inherits Window {
                 panel-close => { root.cat-panel-close(); }
                 open-page(id) => { root.cat-open-page(id); }
                 from-file => { root.cat-from-file(); }
+            }
+            if root.page == 6: DownloadsPage {
+                jobs: root.dl-jobs;
+                selected: root.dl-selected;
+                title: root.dl-title;
+                status: root.dl-status;
+                progress: root.dl-job-progress;
+                bytes: root.dl-bytes;
+                speed: root.dl-speed;
+                eta: root.dl-eta;
+                files-text: root.dl-files-text;
+                chart: root.dl-chart;
+                files: root.dl-files;
+                can-pause: root.dl-can-pause;
+                paused: root.dl-paused;
+                can-move: root.dl-can-move;
+                can-retry: root.dl-can-retry;
+                can-cancel: root.dl-can-cancel;
+                has-finished: root.dl-has-finished;
+                select(id) => { root.dl-select(id); }
+                action(a) => { root.dl-action(a); }
             }
             if root.page == 2: HistoryPage {
                 items: root.history;

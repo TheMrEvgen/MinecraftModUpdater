@@ -103,6 +103,7 @@ pub struct App {
     pub(crate) launch: crate::launch_check::LaunchState,
     pub(crate) background: crate::background::BackgroundState,
     pub(crate) maint: crate::maintenance::MaintState,
+    pub(crate) downloads: crate::downloads::DownloadsState,
 }
 
 /// Что сделать по кнопке уведомления.
@@ -756,11 +757,13 @@ impl App {
         let generation = self.generation;
         self.set_busy(true, &tr!("Обновление: 0 из {0}", picked.len()));
         self.log(&tr!("Обновление {0} файлов в {1}", picked.len(), dir.display()));
+        let title = if kind == "migrate" { tr!("Переход «{0}»", self.config.current_profile) } else { tr!("Обновление «{0}»", self.config.current_profile) };
+        let dl = self.track(&title, "mods", cancel.clone());
         std::thread::spawn(move || {
             let client = Client::default();
             let refs: Vec<&ModEntry> = picked.iter().collect();
             let mut tx = Transaction::new(&dir, kind);
-            let outcomes = install::update_all(
+            let outcomes = mmu_core::downloads::with_job(Some(dl.clone()), || install::update_all(
                 client.agent(),
                 &refs,
                 &dir,
@@ -777,7 +780,8 @@ impl App {
                     });
                 },
                 &cancel,
-            );
+            ));
+            crate::downloads::finish_outcomes(&dl, &outcomes, cancel.load(Ordering::Relaxed));
             let report: Vec<(String, install::Outcome)> =
                 picked.iter().map(|e| e.name.clone()).zip(outcomes).collect();
             post(move |app| app.update_done(report));
@@ -1354,6 +1358,7 @@ impl App {
             2 => self.refresh_history(),
             3 => self.refresh_stats(),
             5 => self.load_settings_page(),
+            crate::downloads::PAGE => self.downloads_wake(),
             _ => {}
         }
     }
@@ -1499,6 +1504,7 @@ pub fn init(ui: &AppWindow) {
         launch: Default::default(),
         background: Default::default(),
         maint: Default::default(),
+        downloads: Default::default(),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
 
@@ -1638,6 +1644,7 @@ pub fn init(ui: &AppWindow) {
 
     crate::catalog::connect(ui);
     crate::all_packs::connect(ui);
+    crate::downloads::connect(ui);
     crate::stats::connect(ui);
     crate::modpacks::connect(ui);
     crate::modpack_tools::connect(ui);

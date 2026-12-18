@@ -167,7 +167,7 @@ impl App {
         let title = tr!("Обновление «{0}»", profile);
         let (id, cancel) = self.new_job(title, Some(profile.clone()));
         self.log(&tr!("Обновление сборки «{0}» до {1}", profile, plan.version));
-        self.queue_work(Box::new(move || {
+        self.queue_work(id, Box::new(move || {
             let client = Client::default();
             let progress = move |done: usize, total: usize, text: &str| {
                 let text = text.to_string();
@@ -346,7 +346,7 @@ impl App {
 
     fn modpack_repair_start(&mut self, profile: String, game_dir: PathBuf, plan: PackPlan, repair: RepairPlan) {
         let (id, cancel) = self.new_job(tr!("Проверка «{0}»", profile), Some(profile.clone()));
-        self.queue_work(Box::new(move || {
+        self.queue_work(id, Box::new(move || {
             let client = Client::default();
             let progress = move |done: usize, total: usize, text: &str| {
                 let text = text.to_string();

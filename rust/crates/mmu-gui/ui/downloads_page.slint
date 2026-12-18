@@ -1,0 +1,221 @@
+// Страница «Загрузки»: что качается сейчас и что скачано за этот запуск — скорость с графиком, сколько
+// осталось и каждый файл со своим прогрессом.
+
+import { ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { Btn, Card, Icon } from "widgets.slint";
+
+/// Загрузка в списке слева. state: 0 идёт, 1 ждёт очереди, 2 на паузе, 3 готово, 4 с ошибками, 5 отменено
+export struct DlJob {
+    id: int,
+    title: string,
+    status: string,
+    progress: float,
+    state: int,
+}
+
+/// Файл загрузки. state: 0 в очереди, 1 качается, 2 готов, 3 ошибка, 4 отменён
+export struct DlFile {
+    name: string,
+    text: string,
+    progress: float,
+    state: int,
+}
+
+component Tile inherits Rectangle {
+    in property <string> caption;
+    in property <string> value;
+    horizontal-stretch: 1;
+    height: 58px;
+    border-radius: 8px;
+    background: Theme.surface2;
+    VerticalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        spacing: 2px;
+        Text { text: root.caption; color: Theme.text-faint; font-size: 12px; }
+        Text { text: root.value; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+    }
+}
+
+component Bar inherits Rectangle {
+    in property <float> value;
+    in property <color> fill: Theme.accent;
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.surface3;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        border-radius: 4px;
+        background: root.fill;
+        animate width { duration: 200ms; }
+    }
+}
+
+export component DownloadsPage inherits Rectangle {
+    in property <[DlJob]> jobs;
+    in property <int> selected;
+    in property <string> title;
+    in property <string> status;
+    in property <float> progress;
+    in property <string> bytes;
+    in property <string> speed;
+    in property <string> eta;
+    in property <string> files-text;
+    in property <[float]> chart;
+    in property <[DlFile]> files;
+    in property <bool> can-pause;
+    in property <bool> paused;
+    in property <bool> can-move;
+    in property <bool> can-retry;
+    in property <bool> can-cancel;
+    in property <bool> has-finished;
+    callback select(int);
+    callback action(string);
+
+    background: Theme.bg;
+    VerticalLayout {
+        padding: 26px;
+        padding-top: 20px;
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text { text: @tr("Загрузки"); color: Theme.text; font-size: 26px; font-weight: 700; }
+                Text { text: @tr("Что качается сейчас и что скачано за этот запуск программы."); color: Theme.text-muted; wrap: word-wrap; }
+            }
+            if root.has-finished: Btn {
+                has-icon: true;
+                icon: @image-url("icons/trash.svg");
+                text: @tr("Очистить завершённые");
+                clicked => { root.action("clear"); }
+            }
+        }
+        if root.jobs.length == 0: Card {
+            vertical-stretch: 1;
+            VerticalLayout {
+                alignment: center;
+                spacing: 8px;
+                Icon { source: @image-url("icons/download.svg"); tint: Theme.text-faint; width: 36px; height: 36px; x: (parent.width - self.width) / 2; }
+                Text { text: @tr("Сейчас ничего не качается"); color: Theme.text; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
+                Text {
+                    text: @tr("Здесь появятся обновления модов и установка готовых сборок: скорость, сколько осталось и каждый файл.");
+                    color: Theme.text-muted;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if root.jobs.length > 0: HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 14px;
+            Card {
+                width: 250px;
+                ListView {
+                    for job in root.jobs: Rectangle {
+                        height: 62px;
+                        background: job.id == root.selected ? Theme.accent.transparentize(88%) : jt.has-hover ? Theme.surface2 : transparent;
+                        border-radius: 8px;
+                        jt := TouchArea { mouse-cursor: pointer; clicked => { root.select(job.id); } }
+                        VerticalLayout {
+                            padding: 10px;
+                            padding-left: 12px;
+                            spacing: 4px;
+                            Text {
+                                text: (job.state == 2 ? "⏸ " : job.state == 3 ? "✓ " : job.state >= 4 ? "✕ " : "") + job.title;
+                                color: job.id == root.selected ? Theme.accent : Theme.text;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            Text { text: job.status; color: Theme.text-faint; font-size: 12px; overflow: elide; }
+                            if job.state <= 2: Bar { height: 4px; value: job.progress; fill: job.state == 0 ? Theme.accent : Theme.text-faint; }
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 12px;
+                Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        padding-left: 18px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: root.title; color: Theme.text; font-size: 17px; font-weight: 700; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                            if root.can-move: Btn { has-icon: true; icon: @image-url("icons/arrow_up_circle.svg"); text: @tr("Раньше"); tooltip: @tr("Начать эту загрузку раньше"); clicked => { root.action("up"); } }
+                            if root.can-move: Btn { has-icon: true; icon: @image-url("icons/chevron_down.svg"); text: @tr("Позже"); tooltip: @tr("Пропустить вперёд другие"); clicked => { root.action("down"); } }
+                            if root.can-pause: Btn {
+                                has-icon: true;
+                                icon: root.paused ? @image-url("icons/play.svg") : @image-url("icons/pause.svg");
+                                text: root.paused ? @tr("Продолжить") : @tr("Пауза");
+                                clicked => { root.action(root.paused ? "resume" : "pause"); }
+                            }
+                            if root.can-retry: Btn { kind: 1; has-icon: true; icon: @image-url("icons/refresh.svg"); text: @tr("Повторить неудавшиеся"); clicked => { root.action("retry"); } }
+                            if root.can-cancel: Btn { kind: 3; has-icon: true; icon: @image-url("icons/x.svg"); text: @tr("Отменить"); clicked => { root.action("cancel"); } }
+                        }
+                        Text { text: root.status; color: Theme.text-muted; wrap: word-wrap; }
+                        Bar { height: 10px; value: root.progress; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Tile { caption: @tr("скачано"); value: root.bytes; }
+                            Tile { caption: @tr("скорость"); value: root.speed; }
+                            Tile { caption: @tr("осталось"); value: root.eta; }
+                            Tile { caption: @tr("файлов"); value: root.files-text; }
+                        }
+                        // График скорости за последние полторы минуты
+                        Rectangle {
+                            height: 64px;
+                            border-radius: 8px;
+                            background: Theme.surface2;
+                            clip: true;
+                            for v[i] in root.chart: Rectangle {
+                                width: parent.width / max(root.chart.length, 1) - 1px;
+                                height: max(2px, (parent.height - 8px) * v);
+                                x: i * parent.width / max(root.chart.length, 1);
+                                y: parent.height - self.height;
+                                background: Theme.accent.transparentize(35%);
+                            }
+                        }
+                    }
+                }
+                Card {
+                    vertical-stretch: 1;
+                    ListView {
+                        for f in root.files: Rectangle {
+                            height: 44px;
+                            HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                spacing: 10px;
+                                Icon {
+                                    source: f.state == 2 ? @image-url("icons/check_circle.svg") : f.state == 3 ? @image-url("icons/error.svg") : f.state == 1 ? @image-url("icons/download.svg") : @image-url("icons/square.svg");
+                                    tint: f.state == 2 ? Theme.accent : f.state == 3 ? Theme.danger : f.state == 1 ? Theme.info : Theme.text-faint;
+                                    width: 16px;
+                                    height: 16px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 3px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: f.name; color: Theme.text; overflow: elide; horizontal-stretch: 1; }
+                                        Text { text: f.text; color: f.state == 3 ? Theme.danger : Theme.text-faint; font-size: 12px; overflow: elide; max-width: 320px; }
+                                    }
+                                    if f.state == 1: Bar { height: 4px; value: f.progress; }
+                                }
+                            }
+                            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

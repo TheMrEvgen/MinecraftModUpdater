@@ -486,7 +486,7 @@ pub fn download_pack(agent: &ureq::Agent, release: &PackRelease, folder: &Path, 
     fs::create_dir_all(folder)?;
     let path = folder.join(safe_name(&release.filename));
     let file = PackFile { path: String::new(), url: Some(release.url.clone()), name: release.filename.clone(), ..Default::default() };
-    fetch(agent, &file, &path, cancelled, &|_| {})?;
+    fetch(agent, &file, &path, cancelled, &|_| {}, None)?;
     Ok(path)
 }
 
@@ -855,13 +855,25 @@ fn add(meter: &Mutex<Meter>, progress: Progress, bytes: u64, name: &str, file_do
 }
 
 /// Один файл: докачка с места обрыва (Range) до трёх раз, проверка хеша. `on_bytes(сколько добавилось)`.
-fn fetch(agent: &ureq::Agent, file: &PackFile, dest: &Path, cancelled: &AtomicBool, on_bytes: &dyn Fn(u64)) -> Result<()> {
+/// `track` — загрузка на странице «Загрузки» и ключ файла: там видны байты, а пауза останавливает поток.
+fn fetch(
+    agent: &ureq::Agent,
+    file: &PackFile,
+    dest: &Path,
+    cancelled: &AtomicBool,
+    on_bytes: &dyn Fn(u64),
+    track: Option<(&crate::downloads::Job, &str)>,
+) -> Result<()> {
     let url = file.url.as_deref().context(tr!("файл только с сайта"))?;
     if let Some(dir) = dest.parent() {
         fs::create_dir_all(dir)?;
     }
+    if let Some((job, key)) = track {
+        job.file_started(key);
+    }
     let mut written = 0u64;
     let mut attempts = 0;
+    let mut resumed = false;
     let result = loop {
         if cancelled.load(Ordering::Relaxed) {
             break Err(anyhow::anyhow!(tr!("отменено")));
@@ -871,6 +883,9 @@ fn fetch(agent: &ureq::Agent, file: &PackFile, dest: &Path, cancelled: &AtomicBo
             let response = request.call().map_err(|e| (matches!(e, ureq::Error::Transport(_)), anyhow::anyhow!("{e}")))?;
             if written > 0 && response.status() != 206 {
                 written = 0; // Сервер не умеет докачку — файл целиком
+                if let Some((job, key)) = track {
+                    job.file_reset(key);
+                }
             }
             let mut out = fs::OpenOptions::new()
                 .create(true)
@@ -885,6 +900,10 @@ fn fetch(agent: &ureq::Agent, file: &PackFile, dest: &Path, cancelled: &AtomicBo
                 if cancelled.load(Ordering::Relaxed) {
                     return Err((false, anyhow::anyhow!(tr!("отменено"))));
                 }
+                if track.is_some_and(|(job, _)| job.wait_if_paused()) {
+                    resumed = true; // После паузы — новое соединение с того же места
+                    return Err((true, anyhow::anyhow!(tr!("на паузе"))));
+                }
                 let n = reader.read(&mut buf).map_err(|e| (true, e.into()))?;
                 if n == 0 {
                     return Ok(());
@@ -892,10 +911,14 @@ fn fetch(agent: &ureq::Agent, file: &PackFile, dest: &Path, cancelled: &AtomicBo
                 out.write_all(&buf[..n]).map_err(|e| (false, e.into()))?;
                 written += n as u64;
                 on_bytes(n as u64);
+                if let Some((job, key)) = track {
+                    job.file_bytes(key, n as u64);
+                }
             }
         })();
         match attempt {
             Ok(()) => break Ok(()),
+            Err(_) if std::mem::take(&mut resumed) => {}
             Err((true, _)) if attempts < RETRIES => {
                 attempts += 1;
                 std::thread::sleep(Duration::from_secs(2u64.pow(attempts).min(8)));
@@ -949,6 +972,13 @@ pub(crate) fn download_to(agent: &ureq::Agent, jobs: &[(&PackFile, PathBuf)], pr
     });
     progress(0, jobs.len(), tr!("Начинаем загрузку…"));
     let queue = Mutex::new(jobs.iter().collect::<VecDeque<_>>());
+    let job = crate::downloads::current();
+    let key = |f: &PackFile| if f.path.is_empty() { f.name.clone() } else { f.path.clone() };
+    if let Some(job) = &job {
+        for (file, _) in jobs {
+            job.add_file(&key(file), &file.name, file.size);
+        }
+    }
     let errors = Mutex::new(Vec::new());
     std::thread::scope(|s| {
         for _ in 0..PARALLEL {
@@ -958,8 +988,17 @@ pub(crate) fn download_to(agent: &ureq::Agent, jobs: &[(&PackFile, PathBuf)], pr
                     break;
                 }
                 let part = PathBuf::from(format!("{}.part", dest.display()));
-                let result = fetch(agent, file, &part, cancelled, &|n| add(&meter, progress, n, &file.name, false))
+                let file_key = key(file);
+                let track = job.as_deref().map(|j| (j, file_key.as_str()));
+                let result = fetch(agent, file, &part, cancelled, &|n| add(&meter, progress, n, &file.name, false), track)
                     .and_then(|()| fs::rename(&part, dest).map_err(Into::into));
+                if let Some((job, key)) = track {
+                    match &result {
+                        Ok(()) => job.file_done(key, None, false),
+                        Err(_) if cancelled.load(Ordering::Relaxed) => job.file_done(key, None, true),
+                        Err(e) => job.file_done(key, Some(&format!("{e:#}")), false),
+                    }
+                }
                 match result {
                     Ok(()) => add(&meter, progress, 0, &file.name, true),
                     Err(e) if !cancelled.load(Ordering::Relaxed) => errors.lock().unwrap().push((file.path.clone(), format!("{e:#}"))),

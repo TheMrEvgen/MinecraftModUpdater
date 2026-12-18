@@ -10,6 +10,7 @@ use std::sync::Mutex;
 
 use anyhow::{bail, Context, Result};
 
+use crate::downloads::Job;
 use crate::hash;
 use crate::jar::DISABLED_SUFFIX;
 use crate::model::ModEntry;
@@ -44,10 +45,27 @@ pub fn download(
     progress: &dyn Fn(u64, u64),
     cancelled: &AtomicBool,
 ) -> Result<()> {
+    download_tracked(agent, url, dest, expected, progress, cancelled, None)
+}
+
+/// То же с учётом на странице «Загрузки»: `track` — загрузка и ключ файла в ней. На паузе поток ждёт,
+/// а после неё докачивает файл с того же места (если сервер умеет).
+pub fn download_tracked(
+    agent: &ureq::Agent,
+    url: &str,
+    dest: &Path,
+    expected: &HashMap<String, String>,
+    progress: &dyn Fn(u64, u64),
+    cancelled: &AtomicBool,
+    track: Option<(&Job, &str)>,
+) -> Result<()> {
     let part = PathBuf::from(format!("{}.part", dest.display()));
     let result = (|| -> Result<()> {
+        if let Some((job, key)) = track {
+            job.file_started(key);
+        }
         let response = agent.get(url).call().with_context(|| tr!("не скачивается {0}", url))?;
-        let total = response.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
+        let mut total = response.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(0);
         let mut reader = response.into_reader();
         let mut out = File::create(&part)?;
         let mut buf = vec![0u8; 128 * 1024];
@@ -56,6 +74,23 @@ pub fn download(
             if cancelled.load(Ordering::Relaxed) {
                 bail!(tr!("отменено"));
             }
+            if let Some((job, key)) = track.filter(|(j, _)| j.wait_if_paused()) {
+                if cancelled.load(Ordering::Relaxed) {
+                    bail!(tr!("отменено"));
+                }
+                // После паузы соединение могло закрыться — открываем заново с того же места
+                let response = agent.get(url).set("Range", &format!("bytes={done}-")).call().with_context(|| tr!("не скачивается {0}", url))?;
+                if response.status() != 206 {
+                    use std::io::Seek;
+                    out.set_len(0)?;
+                    out.seek(std::io::SeekFrom::Start(0))?;
+                    done = 0;
+                    job.file_reset(key);
+                    total = response.header("Content-Length").and_then(|v| v.parse().ok()).unwrap_or(total);
+                }
+                reader = response.into_reader();
+                continue;
+            }
             let n = reader.read(&mut buf)?;
             if n == 0 {
                 break;
@@ -63,6 +98,9 @@ pub fn download(
             out.write_all(&buf[..n])?;
             done += n as u64;
             progress(done, total);
+            if let Some((job, key)) = track {
+                job.file_progress(key, done, total);
+            }
         }
         out.sync_all()?;
         drop(out);
@@ -142,6 +180,14 @@ pub fn update_all(
     let staging = mods_dir.join(crate::transaction::BACKUP_DIR_NAME).join("downloads");
     let _ = fs::create_dir_all(&staging);
     let downloaded: Mutex<Vec<Option<Prepared>>> = Mutex::new(vec![None; total]);
+    let job = crate::downloads::current();
+    let keys: Vec<String> = entries.iter().enumerate().map(|(i, e)| format!("{i}:{}", e.file_name)).collect();
+    if let Some(job) = &job {
+        for (entry, key) in entries.iter().zip(&keys) {
+            let size = entry.latest.as_ref().and_then(|v| v.primary_file()).map(|f| f.size).unwrap_or(0);
+            job.add_file(key, &entry.name, size);
+        }
+    }
     let next = AtomicUsize::new(0);
     let finished = AtomicUsize::new(0);
 
@@ -153,7 +199,16 @@ pub fn update_all(
                     break;
                 }
                 let entry = entries[i];
-                let result = prepare_one(agent, entry, mods_dir, &staging, cancelled);
+                let track = job.as_deref().map(|j| (j, keys[i].as_str()));
+                let result = prepare_one(agent, entry, mods_dir, &staging, cancelled, track);
+                if let Some((job, key)) = track {
+                    match &result {
+                        Ok(_) => job.file_done(key, None, false),
+                        Err(Outcome::Cancelled) => job.file_done(key, None, true),
+                        Err(Outcome::DownloadError(e) | Outcome::ReplaceError(e)) => job.file_done(key, Some(e), false),
+                        Err(_) => job.file_done(key, Some(tr!("хеш скачанного файла не совпал")), false),
+                    }
+                }
                 downloaded.lock().unwrap()[i] = Some(result);
                 progress(finished.fetch_add(1, Ordering::SeqCst) + 1, total, &entry.name);
             });
@@ -186,6 +241,7 @@ fn prepare_one(
     mods_dir: &Path,
     staging: &Path,
     cancelled: &AtomicBool,
+    track: Option<(&Job, &str)>,
 ) -> Prepared {
     if cancelled.load(Ordering::Relaxed) {
         return Err(Outcome::Cancelled);
@@ -196,7 +252,7 @@ fn prepare_one(
         name.push_str(DISABLED_SUFFIX); // Обновление выключенного мода не включает его
     }
     let temp = staging.join(&name);
-    match download(agent, &file.url, &temp, &file.hashes, &|_, _| {}, cancelled) {
+    match download_tracked(agent, &file.url, &temp, &file.hashes, &|_, _| {}, cancelled, track) {
         Ok(()) => Ok((temp, mods_dir.join(&name))),
         Err(_) if cancelled.load(Ordering::Relaxed) => Err(Outcome::Cancelled),
         Err(e) if e.downcast_ref::<HashMismatch>().is_some() => Err(Outcome::HashMismatch),
@@ -209,6 +265,75 @@ mod tests {
     use super::*;
     use crate::model::Status;
     use crate::modrinth::{Version, VersionFile};
+
+    /// Медленный локальный сервер с докачкой (Range): отдаёт `body` кусками.
+    fn slow_server(body: Vec<u8>) -> String {
+        use std::io::BufRead;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/file.jar", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let body = body.clone();
+                std::thread::spawn(move || {
+                    let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+                    let mut from = 0usize;
+                    loop {
+                        let mut line = String::new();
+                        if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                            break;
+                        }
+                        if let Some(v) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
+                            from = v.trim().trim_end_matches('-').parse().unwrap_or(0);
+                        }
+                    }
+                    let mut out = stream;
+                    let head = if from > 0 {
+                        format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {}-{}/{}\r\n\r\n", body.len() - from, from, body.len() - 1, body.len())
+                    } else {
+                        format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len())
+                    };
+                    if out.write_all(head.as_bytes()).is_err() {
+                        return;
+                    }
+                    for chunk in body[from..].chunks(32 * 1024) {
+                        if out.write_all(chunk).is_err() {
+                            return;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                });
+            }
+        });
+        url
+    }
+
+    #[test]
+    fn pause_and_resume_continue_the_same_file() {
+        let body: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();
+        let dir = std::env::temp_dir().join(format!("mmu-pause-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("source.bin");
+        fs::write(&source, &body).unwrap();
+        let expected = HashMap::from([("sha1".to_string(), hash::sha1(&source).unwrap())]);
+        let url = slow_server(body.clone());
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let job = crate::downloads::manager().start("тест", "mods", cancel.clone());
+        job.add_file("f", "file.jar", 0);
+        let pauser = job.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            pauser.pause();
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            pauser.resume();
+        });
+        let dest = dir.join("file.jar");
+        let agent = ureq::AgentBuilder::new().build();
+        download_tracked(&agent, &url, &dest, &expected, &|_, _| {}, &cancel, Some((&job, "f"))).unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), body);
+        assert_eq!(job.totals().bytes, body.len() as u64);
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     fn entry(path: PathBuf, new_name: &str) -> ModEntry {
         ModEntry {

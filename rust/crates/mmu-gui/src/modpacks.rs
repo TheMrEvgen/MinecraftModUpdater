@@ -10,6 +10,7 @@ use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
 
 use mmu_core::config::{self, Profile};
+use mmu_core::downloads::{self, State};
 use mmu_core::modpack::{self, FileErrors, PackPlan, Target};
 use mmu_core::modpack_manual;
 use mmu_core::{official, ops, transfer};
@@ -51,6 +52,8 @@ pub(crate) struct Job {
     pub(crate) retry: Option<Retry>,
     /// Файлы «только с сайта», которые ещё не скачаны: (сборка, папка игры)
     pub(crate) manual: Option<(PackPlan, PathBuf)>,
+    /// Эта же работа на странице «Загрузки»
+    pub(crate) dl: Arc<downloads::Job>,
 }
 
 pub struct ModpackState {
@@ -60,7 +63,7 @@ pub struct ModpackState {
     targets: Vec<(String, PathBuf)>,
     jobs: Vec<Job>,
     next_id: i32,
-    queue: Sender<Work>,
+    queue: Sender<(Arc<downloads::Job>, Work)>,
     rows: Rc<VecModel<JobItem>>,
     /// Окно обновления или проверки поставленной сборки
     pub(crate) task: Option<crate::modpack_tools::Task>,
@@ -70,10 +73,23 @@ pub struct ModpackState {
 
 impl ModpackState {
     pub fn new() -> Self {
-        let (queue, jobs) = channel::<Work>();
+        let (queue, jobs) = channel::<(Arc<downloads::Job>, Work)>();
+        // По одной; следующая — та, что выше в очереди на странице «Загрузки» (её можно двигать)
         std::thread::spawn(move || {
-            for work in jobs {
-                work();
+            let mut pending: Vec<(Arc<downloads::Job>, Work)> = Vec::new();
+            loop {
+                if pending.is_empty() {
+                    match jobs.recv() {
+                        Ok(work) => pending.push(work),
+                        Err(_) => break,
+                    }
+                }
+                pending.extend(jobs.try_iter());
+                let manager = downloads::manager();
+                let next = (0..pending.len()).min_by_key(|&i| manager.position(pending[i].0.id)).unwrap_or(0);
+                let (dl, work) = pending.remove(next);
+                dl.start_now();
+                downloads::with_job(Some(dl), work);
             }
         });
         Self {
@@ -367,7 +383,12 @@ impl App {
         let cancel = Arc::new(AtomicBool::new(false));
         let waiting = self.modpacks.jobs.iter().any(|j| j.state <= 1);
         let name = target.name.clone();
+        let dl = self.track(&tr!("Сборка «{0}»", name), "modpack", cancel.clone());
+        if waiting {
+            dl.wait_in_queue();
+        }
         self.modpacks.jobs.push(Job {
+            dl,
             id,
             title: tr!("Сборка «{0}»", name),
             state: 0,
@@ -380,7 +401,7 @@ impl App {
         });
         self.refresh_jobs();
         self.log(&tr!("Установка сборки «{0}» → {1}", name, target.game_dir.display()));
-        let _ = self.modpacks.queue.send(Box::new(move || {
+        self.queue_work(id, Box::new(move || {
             if cancel.load(Ordering::Relaxed) {
                 post(move |app| app.job_finished(id, Err(anyhow::anyhow!(tr!("отменено"))), None));
                 return;
@@ -407,7 +428,12 @@ impl App {
         self.modpacks.next_id += 1;
         let cancel = Arc::new(AtomicBool::new(false));
         let waiting = self.modpacks.jobs.iter().any(|j| j.state <= 1);
+        let dl = self.track(&title, "modpack", cancel.clone());
+        if waiting {
+            dl.wait_in_queue();
+        }
         self.modpacks.jobs.push(Job {
+            dl,
             id,
             title,
             state: 0,
@@ -423,8 +449,14 @@ impl App {
     }
 
     /// Работа в общей очереди сборок (по одной: не делят скорость и не мешают друг другу).
-    pub(crate) fn queue_work(&self, work: Work) {
-        let _ = self.modpacks.queue.send(work);
+    pub(crate) fn queue_work(&self, id: i32, work: Work) {
+        let Some(card) = self.modpacks.jobs.iter().find(|j| j.id == id) else { return };
+        let _ = self.modpacks.queue.send((card.dl.clone(), work));
+    }
+
+    /// Карточка сборки для загрузки со страницы «Загрузки».
+    pub(crate) fn card_of(&self, dl_id: u64) -> Option<i32> {
+        self.modpacks.jobs.iter().find(|j| j.dl.id == dl_id).map(|j| j.id)
     }
 
     pub(crate) fn job(&mut self, id: i32) -> Option<&mut Job> {
@@ -607,10 +639,10 @@ impl App {
         let Some(retry) = job.retry.take() else { return };
         job.state = 0;
         job.text = tr!("Ждёт очереди…").into();
-        job.cancel = Arc::new(AtomicBool::new(false));
+        job.dl.restart(&job.dl.failed_keys()); // Снимает и отмену: флаг у карточки и загрузки общий
         let cancel = job.cancel.clone();
         self.refresh_jobs();
-        let _ = self.modpacks.queue.send(Box::new(move || {
+        self.queue_work(id, Box::new(move || {
             let client = Client::default();
             let progress = move |done: usize, total: usize, text: &str| {
                 let text = text.to_string();
@@ -644,6 +676,18 @@ impl App {
     }
 
     pub(crate) fn refresh_jobs(&mut self) {
+        // Итог карточки — и на странице «Загрузки»
+        for j in &self.modpacks.jobs {
+            match j.state {
+                2 => j.dl.finish(State::Done, &j.text),
+                3 => j.dl.finish(if j.cancel.load(Ordering::Relaxed) { State::Cancelled } else { State::Failed }, &j.text),
+                4 => {
+                    j.dl.set_retryable(j.retry.is_some());
+                    j.dl.finish(State::Failed, &j.text);
+                }
+                _ => {}
+            }
+        }
         let rows: Vec<JobItem> = self
             .modpacks
             .jobs

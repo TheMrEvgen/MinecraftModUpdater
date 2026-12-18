@@ -275,7 +275,7 @@ impl App {
         let title = name.to_string();
         let (id, cancel) = self.new_job(tr!("Сервер «{0}»", title), None);
         let memory = java::recommended_memory(state["files"].as_array().map(|f| f.len()).unwrap_or(0), None);
-        self.queue_work(Box::new(move || {
+        self.queue_work(id, Box::new(move || {
             let client = Client::default();
             let progress = move |done: usize, total: usize, text: &str| {
                 let text = text.to_string();
@@ -611,9 +611,14 @@ impl App {
         let profile_name = self.config.current_profile.clone();
         self.log(&tr!("Импорт сборки: {0} модов → {1}", items.len(), dir.display()));
         self.toast(&tr!("Ставим модов: {0}…", items.len()), 0);
+        let cancel = std::sync::Arc::new(AtomicBool::new(false));
+        let dl = self.track(&tr!("Импорт в «{0}»", profile_name), "mods", cancel.clone());
         std::thread::spawn(move || {
             let client = Client::default();
-            let outcomes = catalog::install(client.agent(), &items, &names, &dir, &|_, _, _| {}, &AtomicBool::new(false));
+            let outcomes = mmu_core::downloads::with_job(Some(dl.clone()), || {
+                catalog::install(client.agent(), &items, &names, &dir, &|_, _, _| {}, &cancel)
+            });
+            crate::downloads::finish_outcomes(&dl, &outcomes, false);
             post(move |app| {
                 let ok = outcomes.iter().filter(|o| o.is_ok()).count();
                 let failed: Vec<String> =
