@@ -12,6 +12,7 @@ mmu-core = { path = "crates/mmu-core" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+winresource = "0.1"
 
 [profile.release]
 opt-level = "z"     # Меньше exe: скорость упирается в сеть, а не в процессор

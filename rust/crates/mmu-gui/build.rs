@@ -9,6 +9,23 @@ fn main() {
         .with_bundled_translations(translations)
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("ui/app.slint", config).expect("Slint UI");
+    windows_resources();
+}
+
+/// Значок и сведения о программе внутри .exe: их показывают Проводник, ярлыки, «Установка программ»
+/// и значок файлов .mrpack (в реестре — «ModUpdater-rs.exe,0»).
+fn windows_resources() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+        return;
+    }
+    println!("cargo:rerun-if-changed=icon.ico");
+    let mut res = winresource::WindowsResource::new();
+    res.set_icon("icon.ico")
+        .set("ProductName", "Minecraft Mod Updater")
+        .set("FileDescription", "Minecraft Mod Updater")
+        .set("CompanyName", "TheMrEvgen")
+        .set("LegalCopyright", "MIT License");
+    res.compile().expect("значок и сведения о программе (rc.exe из Windows SDK)");
 }
 
 /// Словари locales/*.json (те же, что у Rust-части) → OUT_DIR/translations/<язык>/LC_MESSAGES/mmu-gui.po.
