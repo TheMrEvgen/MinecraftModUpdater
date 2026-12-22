@@ -13,6 +13,7 @@ import os
 import struct
 from typing import Dict, Iterable, List, Optional
 
+from game_compat import compatible_game_versions, fits_game
 from mod_updater_logic import SESSION
 
 API = "https://api.curseforge.com/v1"
@@ -127,12 +128,15 @@ def get_mods(mod_ids: Iterable[int]) -> Dict[int, Dict]:
 
 
 def get_files(mod: int, game_version: str, loader: str, page_size: int = 50) -> List[Dict]:
-    """Файлы мода для версии игры и загрузчика, новые первыми."""
-    params = {"gameVersion": game_version, "pageSize": page_size}
-    if loader in LOADER_TYPES:
-        params["modLoaderType"] = LOADER_TYPES[loader]
-    files = _get(f"/mods/{mod}/files", params).get("data") or []
-    return sorted(files, key=lambda f: f.get("fileDate") or "", reverse=True)
+    """Файлы мода для версии игры и загрузчика, новые первыми. В сборке 26.4.1 — и файлы, отмеченные только 26.4."""
+    merged: Dict[int, Dict] = {}
+    for version in compatible_game_versions(game_version) or [game_version]:
+        params = {"gameVersion": version, "pageSize": page_size}
+        if loader in LOADER_TYPES:
+            params["modLoaderType"] = LOADER_TYPES[loader]
+        for file in _get(f"/mods/{mod}/files", params).get("data") or []:
+            merged.setdefault(file.get("id"), file)
+    return sorted(merged.values(), key=lambda f: f.get("fileDate") or "", reverse=True)
 
 
 def files_for(mod: int, game_version: str, loader: Optional[str]) -> List[Dict]:
@@ -169,7 +173,7 @@ def allowed_types(channel_value: str) -> set:
 def fits(file: Dict, game_version: str, loader: str) -> bool:
     """Файл подходит к сборке: та же версия игры и загрузчик (у мультизагрузочных — один из)."""
     versions = {v.lower() for v in file.get("gameVersions") or []}
-    if game_version.lower() not in versions:
+    if not fits_game(game_version, versions):
         return False
     loader_names = {"forge", "fabric", "quilt", "neoforge"} & versions
     return not loader_names or loader in loader_names or (loader == "quilt" and "fabric" in loader_names)

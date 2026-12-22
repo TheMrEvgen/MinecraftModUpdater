@@ -24,6 +24,7 @@ import zipfile
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Callable, Dict, List, Optional
 
+from game_compat import fits_game
 from i18n import tr
 
 if TYPE_CHECKING:  # Только для подсказок типов: модуль целей сам импортирует ядро
@@ -583,7 +584,7 @@ def pack_changelog(project_id: str, current_version: str, target_version: str = 
                     started, release_only = True, version.get("version_type") == "release"
                 if number == current_version or len(result) >= limit:
                     break
-                if game_version and game_version not in (version.get("game_versions") or []):
+                if game_version and not fits_game(game_version, version.get("game_versions") or []):
                     continue  # Ветка сборки для другой версии Minecraft
                 if release_only and version.get("version_type") != "release":
                     continue

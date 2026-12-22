@@ -10,6 +10,7 @@ import json
 import logging
 from typing import Dict, Iterable, List, Optional
 
+from game_compat import compatible_game_versions
 from i18n import tr
 
 # slug на Modrinth → чем помогает. Порядок — по пользе: сначала то, что даёт больше всего.
@@ -87,7 +88,7 @@ def candidates(game_version: str, loader: Optional[str], entries: Iterable[Dict]
                        "why": why, "icon_url": project.get("icon_url")})
 
     def has_version(item):
-        params = {"game_versions": json.dumps([game_version]), "loaders": json.dumps([loader])}
+        params = {"game_versions": json.dumps(compatible_game_versions(game_version)), "loaders": json.dumps([loader])}
         try:
             r = session.get(f"{MODRINTH_API_BASE}/project/{item['project_id']}/version", params=params, timeout=20)
             r.raise_for_status()

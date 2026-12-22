@@ -19,6 +19,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
+from game_compat import compatible_game_versions
 from i18n import tr
 
 PARTIAL = (".crdownload", ".part", ".tmp", ".download", ".opdownload")  # Браузер ещё качает
@@ -75,7 +76,7 @@ def _similar(item, game_version: str, loader: Optional[str], session) -> Optiona
     project_type = PROJECT_TYPES.get(folder)
     if not project_type or not item.name or not game_version:
         return None
-    facets = [[f"project_type:{project_type}"], [f"versions:{game_version}"]]
+    facets = [[f"project_type:{project_type}"], [f"versions:{v}" for v in compatible_game_versions(game_version)]]
     response = _session(session).get(f"{MODRINTH_API_BASE}/search", timeout=20,
                                      params={"query": item.name, "facets": json.dumps(facets), "limit": 5})
     response.raise_for_status()
@@ -85,7 +86,7 @@ def _similar(item, game_version: str, loader: Optional[str], session) -> Optiona
         return None
     loaders = {"mod": [loader] if loader else [], "resourcepack": ["minecraft"], "datapack": ["datapack"]}.get(
         project_type, [])
-    params = {"game_versions": json.dumps([game_version])}
+    params = {"game_versions": json.dumps(compatible_game_versions(game_version))}
     if loaders:
         params["loaders"] = json.dumps(loaders)
     response = _session(session).get(f"{MODRINTH_API_BASE}/project/{hit['project_id']}/version", params=params,

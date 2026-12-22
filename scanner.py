@@ -28,6 +28,7 @@ from mod_updater_logic import (
     format_date, get_all_versions, get_file_hash, get_latest_version, get_latest_versions_from_hashes,
     get_mods_info_from_hashes, get_projects_info_from_ids, is_newer_version, select_primary_file,
 )
+from game_compat import fits_game
 from i18n import tr
 
 ProgressCallback = Callable[[str], None]
@@ -516,7 +517,12 @@ def scan_mods(mods_path: str, game_version: str, loader: str, cache_file: Option
             if project_id in duplicates:
                 entry["duplicates"] = [os.path.basename(d['local']['path']) for d in duplicates[project_id]]
             latest = latest_by_project.get(project_id)
-            if is_newer_version(latest, details['info']) and apply_install_info(entry, latest):
+            # Тот же номер версии, но сборка для другой игры (у Simple HUD 4.7.5 — и для 1.21.11, и для 26.4):
+            # подходящая сборка — тоже обновление
+            other_build = bool(latest and latest.get('id') != details['info'].get('id')
+                               and wrong_game_reason(details['info'], game_version, loader)
+                               and not wrong_game_reason(latest, game_version, loader))
+            if (is_newer_version(latest, details['info']) or other_build) and apply_install_info(entry, latest):
                 entry["status"] = ModStatus.UPDATE_AVAILABLE
                 if project_id not in reported:
                     reported.add(project_id)
@@ -620,7 +626,7 @@ def wrong_game_reason(info: Optional[Dict], game_version: str, loader: Optional[
     if not info:
         return None
     games = [g for g in info.get("game_versions") or [] if g]
-    if game_version and games and game_version not in games:
+    if game_version and games and not fits_game(game_version, games):
         shown = ", ".join(games[-2:]) + ("…" if len(games) > 2 else "")
         return tr("сделан для Minecraft {0} — версии для {1} пока нет", shown, game_version)
     loaders = [str(l).lower() for l in info.get("loaders") or []]
@@ -1051,7 +1057,7 @@ def check_target_version(entries: List[Dict], target_version: str, loader: Optio
             result.append({"entry": entry, "version": version})
             continue
         version = latest.get(entry.get("sha1")) if entry.get("sha1") else None
-        if version and target_version not in (version.get("game_versions") or [target_version]):
+        if version and not fits_game(target_version, version.get("game_versions") or [target_version]):
             version = None
         result.append({"entry": entry, "version": version})
     return result

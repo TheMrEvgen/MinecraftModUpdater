@@ -13,6 +13,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 from packaging.version import InvalidVersion, parse as parse_version
+from game_compat import compatible_game_versions
 from i18n import language, tr
 
 # Константы для API Modrinth
@@ -198,7 +199,8 @@ def get_latest_versions_from_hashes(hashes: List[str], game_version: str, loader
     url = f"{MODRINTH_API_BASE}/version_files/update"
     result: Dict[str, Dict] = {}
     for chunk in _chunks(hashes, HASH_CHUNK_SIZE):
-        payload = {"hashes": chunk, "algorithm": "sha1", "loaders": _loader_list(loader), "game_versions": [game_version]}
+        payload = {"hashes": chunk, "algorithm": "sha1", "loaders": _loader_list(loader),
+                   "game_versions": compatible_game_versions(game_version)}
         if version_types:
             payload["version_types"] = version_types
         result.update(_post_json(url, payload, timeout=30))
@@ -224,7 +226,7 @@ def get_all_versions(project_id: str, game_version: str, loader: Loaders) -> Lis
         import curseforge
         return curseforge.get_versions(project_id, game_version, loader)
     url = f"{MODRINTH_API_BASE}/project/{project_id}/version"
-    params = {"game_versions": json.dumps([game_version])}
+    params = {"game_versions": json.dumps(compatible_game_versions(game_version))}
     if _loader_list(loader):
         params["loaders"] = json.dumps(_loader_list(loader))
     logging.debug(f"Поиск версий для project_id={project_id}: game_version={game_version}, loader={loader}")
@@ -290,7 +292,7 @@ def search_projects(query: str, project_type: str = "mod", game_version: Optiona
     """
     facets = [[f"project_type:{project_type}"]]
     if game_version:
-        facets.append([f"versions:{game_version}"])
+        facets.append([f"versions:{v}" for v in compatible_game_versions(game_version)])
     loader_list = _loader_list(loaders)
     if loader_list:
         facets.append([f"categories:{loader}" for loader in loader_list])

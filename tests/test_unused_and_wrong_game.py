@@ -23,6 +23,22 @@ def test_wrong_game_reason():
     assert scanner.wrong_game_reason(None, "26.4", "fabric") is None
 
 
+def test_hotfix_versions_fit():
+    """В сборке 26.4.1 подходят моды, отмеченные только 26.4 (на Modrinth — «26.4.x»); в старой нумерации — нет."""
+    from game_compat import compatible_game_versions, fits_game
+    assert compatible_game_versions("26.4.1") == ["26.4.1", "26.4"]
+    assert compatible_game_versions("26.4.3") == ["26.4.3", "26.4.2", "26.4.1", "26.4"]
+    assert compatible_game_versions("26.4") == ["26.4"]                 # Мод под исправление может его требовать
+    assert compatible_game_versions("1.21.11") == ["1.21.11"]           # 1.21.x — разные обновления игры
+    assert compatible_game_versions("26.5-snapshot-1") == ["26.5-snapshot-1"]
+    assert compatible_game_versions("") == []
+    assert fits_game("26.4.1", ["26.4"]) and not fits_game("26.4", ["26.4.1"])
+    assert not fits_game("1.21.11", ["1.21.10"]) and fits_game("", ["1.21"])
+    scribble = {"game_versions": ["26.4"], "loaders": ["fabric"]}
+    assert scanner.wrong_game_reason(scribble, "26.4.1", "fabric") is None
+    assert "26.4.1" in scanner.wrong_game_reason({"game_versions": ["26.3"], "loaders": ["fabric"]}, "26.4.1", "fabric")
+
+
 def test_mark_wrong_game_only_up_to_date():
     old = {"name": "AppleSkin", "filepath": "a.jar", "status": ModStatus.UP_TO_DATE,
            "installed_info": {"game_versions": ["1.21.11"], "loaders": ["fabric"]}}
