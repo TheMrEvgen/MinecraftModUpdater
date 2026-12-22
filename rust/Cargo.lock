@@ -2881,7 +2881,7 @@ dependencies = [
 
 [[package]]
 name = "mmu-cli"
-version = "4.0.0-beta.1"
+version = "4.0.0-beta.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -2892,7 +2892,7 @@ dependencies = [
 
 [[package]]
 name = "mmu-core"
-version = "4.0.0-beta.1"
+version = "4.0.0-beta.2"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2916,7 +2916,7 @@ dependencies = [
 
 [[package]]
 name = "mmu-gui"
-version = "4.0.0-beta.1"
+version = "4.0.0-beta.2"
 dependencies = [
  "anyhow",
  "arboard",
