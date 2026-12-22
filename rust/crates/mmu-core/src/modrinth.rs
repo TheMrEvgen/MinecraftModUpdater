@@ -176,7 +176,7 @@ pub struct SearchQuery<'a> {
 pub fn search_facets(q: &SearchQuery) -> String {
     let mut facets: Vec<Vec<String>> = vec![vec![format!("project_type:{}", q.project_type)]];
     if let Some(game) = q.game_version.filter(|g| !g.is_empty()) {
-        facets.push(vec![format!("versions:{game}")]);
+        facets.push(crate::compat::compatible_game_versions(game).iter().map(|g| format!("versions:{g}")).collect());
     }
     if !q.loaders.is_empty() {
         facets.push(q.loaders.iter().map(|l| format!("categories:{l}")).collect());
@@ -273,7 +273,7 @@ impl Client {
                 "/version_files/update",
                 json!({
                     "hashes": chunk, "algorithm": "sha1", "loaders": loaders,
-                    "game_versions": [game_version], "version_types": version_types,
+                    "game_versions": crate::compat::compatible_game_versions(game_version), "version_types": version_types,
                 }),
             )?;
             out.extend(part);
@@ -292,7 +292,7 @@ impl Client {
 
     /// Версии проекта для игры и загрузчиков, новые первыми (GET /project/{id}/version).
     pub fn project_versions(&self, project_id: &str, game_version: &str, loaders: &[&str]) -> Result<Vec<Version>> {
-        let games = serde_json::to_string(&[game_version])?;
+        let games = serde_json::to_string(&crate::compat::compatible_game_versions(game_version))?;
         let loaders_json = serde_json::to_string(loaders)?;
         let mut query: Vec<(&str, &str)> = vec![("game_versions", &games)];
         if !loaders.is_empty() {

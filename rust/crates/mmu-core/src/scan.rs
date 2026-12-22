@@ -172,7 +172,7 @@ pub fn index_content_with(
 /// Почему установленная версия не подходит сборке. None — подходит или сведений нет.
 pub fn wrong_game_reason(info: &Version, game_version: &str, loader: Loader) -> Option<String> {
     let games: Vec<&str> = info.game_versions.iter().map(String::as_str).filter(|g| !g.is_empty()).collect();
-    if !game_version.is_empty() && !games.is_empty() && !games.contains(&game_version) {
+    if !game_version.is_empty() && !games.is_empty() && !crate::compat::fits_game(game_version, &games) {
         let tail = &games[games.len().saturating_sub(2)..];
         let more = if games.len() > 2 { "…" } else { "" };
         return Some(tr!("сделан для Minecraft {0}{1} — версии для {2} пока нет", tail.join(", "), more, game_version));
@@ -441,7 +441,17 @@ pub fn scan_with(
             continue;
         }
         let candidate = latest.get(&entry.sha1);
-        if modrinth::is_newer(candidate, entry.installed.as_ref()) && candidate.and_then(|v| v.primary_file()).is_some() {
+        // Тот же номер версии, но сборка для другой игры (у Simple HUD 4.7.5 — и для 1.21.11, и для 26.4):
+        // подходящая сборка — тоже обновление
+        let other_build = match (candidate, entry.installed.as_ref()) {
+            (Some(c), Some(i)) => {
+                c.id != i.id
+                    && wrong_game_reason(i, &options.game_version, options.loader).is_some()
+                    && wrong_game_reason(c, &options.game_version, options.loader).is_none()
+            }
+            _ => false,
+        };
+        if (modrinth::is_newer(candidate, entry.installed.as_ref()) || other_build) && candidate.and_then(|v| v.primary_file()).is_some() {
             entry.latest = candidate.cloned();
             entry.status = Status::UpdateAvailable;
         }

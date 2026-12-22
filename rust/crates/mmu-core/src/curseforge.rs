@@ -137,7 +137,7 @@ pub fn allowed_types(channel: Channel) -> &'static [u64] {
 pub fn fits(file: &Value, game_version: &str, loader: &str) -> bool {
     let versions: BTreeSet<String> =
         list(file, "gameVersions").iter().filter_map(Value::as_str).map(str::to_lowercase).collect();
-    if !versions.contains(&game_version.to_lowercase()) {
+    if !crate::compat::fits_game(game_version, &versions.iter().collect::<Vec<_>>()) {
         return false;
     }
     let loaders: Vec<&str> =
@@ -477,16 +477,25 @@ impl Client {
         Ok(self.get(&format!("/mods/{id}"), &[])?.get("data").cloned().unwrap_or(Value::Null))
     }
 
-    /// Файлы мода для версии игры и загрузчика, новые первыми.
+    /// Файлы мода для версии игры и загрузчика, новые первыми. В сборке 26.4.1 — и файлы, отмеченные только 26.4.
     pub fn files(&self, id: u64, game_version: &str, loader: &str) -> Result<Vec<Value>> {
-        let mut query = vec![("pageSize", "50".to_string())];
-        if !game_version.is_empty() {
-            query.push(("gameVersion", game_version.to_string()));
+        let games = crate::compat::compatible_game_versions(game_version);
+        let games: Vec<Option<&str>> = if games.is_empty() { vec![None] } else { games.iter().map(|g| Some(g.as_str())).collect() };
+        let mut files: Vec<Value> = Vec::new();
+        for game in games {
+            let mut query = vec![("pageSize", "50".to_string())];
+            if let Some(game) = game {
+                query.push(("gameVersion", game.to_string()));
+            }
+            if let Some(code) = loader_type(loader) {
+                query.push(("modLoaderType", code.to_string()));
+            }
+            for file in list(&self.get(&format!("/mods/{id}/files"), &query)?, "data") {
+                if !files.iter().any(|f| f["id"] == file["id"]) {
+                    files.push(file.clone());
+                }
+            }
         }
-        if let Some(code) = loader_type(loader) {
-            query.push(("modLoaderType", code.to_string()));
-        }
-        let mut files = list(&self.get(&format!("/mods/{id}/files"), &query)?, "data").to_vec();
         files.sort_by(|a, b| s(b, "fileDate").cmp(s(a, "fileDate")));
         Ok(files)
     }

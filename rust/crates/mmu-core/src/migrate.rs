@@ -49,7 +49,7 @@ pub fn check_target(sources: &Sources, entries: &[ModEntry], target: &str, loade
             if e.sha1.is_empty() || e.project_id.is_none() {
                 return None;
             }
-            latest.get(&e.sha1).filter(|v| v.game_versions.is_empty() || v.game_versions.iter().any(|g| g == target)).cloned()
+            latest.get(&e.sha1).filter(|v| v.game_versions.is_empty() || crate::compat::fits_game(target, &v.game_versions)).cloned()
         })
         .collect())
 }

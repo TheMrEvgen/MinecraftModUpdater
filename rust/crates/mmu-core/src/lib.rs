@@ -36,6 +36,7 @@ pub mod background;
 pub mod bisect;
 pub mod cache;
 pub mod catalog;
+pub mod compat;
 pub mod config;
 pub mod console;
 pub mod content;
